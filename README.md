@@ -1,19 +1,18 @@
-# Zaney Search
+# Zaney Word Book Studio
 
-Zaney Search is a static, Vercel-ready word-search game.
+Zaney Word Book Studio is a static, Vercel-ready interface for building no-repeat Amazon KDP paperback interiors. The puzzle game engine remains underneath the studio to generate and validate every puzzle and solution.
 
 ## What is included
 
-- Daily word-search puzzle
-- Relax, Timed, and Zaney Twist modes
+- Book Studio as the primary interface at the root URL
+- Daily Classic, Relaxed Search, Timed Challenge, and Zaney Twist book formats
 - 5,600 generated puzzle slots across illustrated themes
 - Validation tooling that checks every advertised puzzle is finishable
 - Hidden bonus word in every puzzle
 - Shareable results through the native share sheet or clipboard fallback
 - Local daily streak and play stats
 - Unlock illustration after every completed puzzle
-- Generator page at `#generator` for creating and validating custom puzzles
-- Book Studio at `#book-exporter` for assembling print-ready paperback interiors and managing a created-book library
+- Book Studio at `/` or `#book-exporter` for assembling print-ready paperback interiors and managing a created-book library
 - A quiet ad placement ready for Google AdSense wiring once an AdSense account and publisher id exist
 
 ## Local use
@@ -42,7 +41,7 @@ Open `#generator`, enter at least six words, optionally add a bonus word, and cr
 
 ## Book Studio
 
-Open `#book-exporter` to create a paperback interior using the same puzzle and solution engine as the game.
+Open the site root—or `#book-exporter`—to create a paperback interior using the Zaney Word puzzle and solution engine.
 
 - Set the title, series, volume, author, imprint, brand, trim size, and ink choice.
 - Save books into the library, reopen them for editing, or duplicate a volume to start the next all-new installment.

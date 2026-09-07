@@ -358,6 +358,30 @@ function renderTopbar() {
   `;
 }
 
+function renderBookTopbar() {
+  return `
+    <header class="topbar book-topbar">
+      <a class="brand book-brand" href="#book-exporter" aria-label="Zaney Word Book Studio home">
+        <span class="brand-word">
+          <span>Zaney</span>
+          <span>Word</span>
+        </span>
+        <span class="brand-doodle" aria-hidden="true"></span>
+      </a>
+      <div class="book-topbar-title">
+        <span>Publishing workspace</span>
+        <strong>Book Studio</strong>
+        <small>Create, validate, and export paperback interiors.</small>
+      </div>
+      <div class="book-topbar-badges" aria-label="Book Studio capabilities">
+        <span>16 KDP trims</span>
+        <span>No-repeat registry</span>
+        <span>Print-ready PDF</span>
+      </div>
+    </header>
+  `;
+}
+
 function scorePoints() {
   return stats.wins * 250 + state.found.size * 35 + (state.bonusFound ? 100 : 0);
 }
@@ -948,7 +972,7 @@ function renderBookStudio() {
 
   return `
     <div class="shell book-studio-shell">
-      ${renderTopbar()}
+      ${renderBookTopbar()}
       <main class="book-studio">
         <aside class="book-controls">
           <div class="book-studio-heading">
@@ -1029,7 +1053,7 @@ function isGenerator() {
 }
 
 function isBookExporter() {
-  return location.hash === "#book-exporter";
+  return !location.hash || location.hash === "#book-exporter";
 }
 
 function parseCustomPuzzle() {
