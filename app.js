@@ -1,0 +1,1368 @@
+import {
+  PUZZLES_PER_THEME,
+  THEMES,
+  dayNumber,
+  generatePuzzle,
+  normalizeWords,
+  puzzleCount,
+  themeKeys,
+  todayId,
+  validatePuzzle,
+} from "./data/search-engine.js";
+import {
+  BOOK_TYPES,
+  BRAND_STYLES,
+  DEFAULT_BOOK_CONFIG,
+  TRIM_SIZES,
+  createBookPlan,
+  manifestForPlan,
+  registryEntryForPlan,
+  registryEntryFromManifest,
+  slugify,
+  upsertRegistryEntry,
+} from "./data/book-engine.js";
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+
+const STORAGE = {
+  settings: "zaney-search-settings",
+  stats: "zaney-search-stats",
+  books: "zaney-word-book-registry",
+};
+
+const MODES = {
+  daily: "Daily",
+  relax: "Relax",
+  timed: "Timed",
+  twist: "Zaney Twist",
+};
+
+const defaultSettings = {
+  mode: "daily",
+  theme: "ocean",
+};
+
+let settings = loadJson(STORAGE.settings, defaultSettings);
+let stats = loadJson(STORAGE.stats, {
+  played: 0,
+  wins: 0,
+  currentStreak: 0,
+  bestStreak: 0,
+  bonusFound: 0,
+  unlocked: {},
+  seen: {},
+});
+
+let state = null;
+let selecting = false;
+let noticeTimer = null;
+let timer = null;
+let latestPuzzleJson = "";
+let bookPlan = null;
+let bookRegistry = loadArray(STORAGE.books);
+let activeBookKey = null;
+
+function loadJson(key, fallback) {
+  try {
+    return { ...fallback, ...JSON.parse(localStorage.getItem(key)) };
+  } catch {
+    return { ...fallback };
+  }
+}
+
+function loadArray(key) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key));
+    return Array.isArray(value) ? value : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveJson(key, value) {
+  localStorage.setItem(key, JSON.stringify(value));
+}
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+function dailyTheme(dateId = todayId()) {
+  const keys = themeKeys();
+  return keys[dayNumber(dateId) % keys.length];
+}
+
+function buildGameSeed(mode) {
+  if (mode === "daily") return todayId();
+  return `${mode}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function createGame(custom = null) {
+  stopTimer();
+  const mode = custom ? "custom" : settings.mode;
+  const seed = custom?.seed || buildGameSeed(mode);
+  const theme = custom?.themeKey || (mode === "daily" ? dailyTheme(seed) : settings.theme);
+  const puzzle = generatePuzzle({
+    id: custom?.id,
+    mode: custom?.twist ? "twist" : mode,
+    seed,
+    theme,
+    custom,
+  });
+
+  state = {
+    puzzle,
+    custom,
+    mode,
+    selected: [],
+    found: new Set(),
+    bonusFound: false,
+    done: false,
+    failed: false,
+    startedAt: Date.now(),
+    timeLimit: mode === "timed" ? 180 : 0,
+  };
+
+  startTimer();
+}
+
+function startTimer() {
+  stopTimer();
+  if (!state?.timeLimit) return;
+  timer = setInterval(() => {
+    if (!state || state.done) return stopTimer();
+    if (secondsLeft() <= 0) {
+      state.done = true;
+      state.failed = true;
+      finishGame();
+      render();
+    } else {
+      renderTimer();
+    }
+  }, 1000);
+}
+
+function stopTimer() {
+  if (timer) clearInterval(timer);
+  timer = null;
+}
+
+function secondsLeft() {
+  if (!state?.timeLimit) return 0;
+  return Math.max(0, state.timeLimit - Math.floor((Date.now() - state.startedAt) / 1000));
+}
+
+function formatTime(total) {
+  const minutes = Math.floor(total / 60);
+  const seconds = String(total % 60).padStart(2, "0");
+  return `${minutes}:${seconds}`;
+}
+
+function renderTimer() {
+  const node = $(".timer-value");
+  if (node) node.textContent = formatTime(secondsLeft());
+}
+
+function coordKey(cell) {
+  return `${cell.row},${cell.col}`;
+}
+
+function sameCell(a, b) {
+  return a.row === b.row && a.col === b.col;
+}
+
+function isAdjacent(a, b) {
+  return Math.max(Math.abs(a.row - b.row), Math.abs(a.col - b.col)) <= 1;
+}
+
+function samePath(a, b) {
+  return a.length === b.length && a.every((cell, index) => sameCell(cell, b[index]));
+}
+
+function reversed(path) {
+  return [...path].reverse();
+}
+
+function pathText(path) {
+  return path.map(({ row, col }) => state.puzzle.grid[row][col]).join("");
+}
+
+function foundPathKeys() {
+  const keys = new Map();
+  for (const [wordIndex, entry] of state.puzzle.words.entries()) {
+    if (!state.found.has(entry.word)) continue;
+    entry.path.forEach((cell) => keys.set(coordKey(cell), wordIndex % 8));
+  }
+  if (state.bonusFound && state.puzzle.bonus) {
+    state.puzzle.bonus.path.forEach((cell) => keys.set(coordKey(cell), 8));
+  }
+  return keys;
+}
+
+function selectedKeys() {
+  return new Set(state?.selected.map(coordKey) || []);
+}
+
+function addSelection(cell) {
+  if (!canSelect() || !selecting) return;
+  const current = state.selected;
+  const existing = current.findIndex((item) => sameCell(item, cell));
+  if (existing >= 0) {
+    state.selected = current.slice(0, existing + 1);
+    paintSelection();
+    return;
+  }
+  const last = current[current.length - 1];
+  if (!last || isAdjacent(last, cell)) {
+    state.selected = [...current, cell];
+    paintSelection();
+  }
+}
+
+function paintSelection() {
+  const keys = selectedKeys();
+  $$("[data-cell]").forEach((node) => {
+    node.classList.toggle("selected", keys.has(node.dataset.cell));
+  });
+}
+
+function finishSelection() {
+  if (!state || !state.selected.length) return;
+  const path = state.selected;
+  const match = findPathMatch(path);
+
+  if (match?.bonus) {
+    state.bonusFound = true;
+    notify(`Bonus word found: ${match.word.toUpperCase()}`);
+  } else if (match) {
+    state.found.add(match.word);
+    notify(`${match.word.toUpperCase()} found`);
+  } else if (path.length >= 4) {
+    notify(`${pathText(path).toUpperCase()} is not on this map`);
+  }
+
+  state.selected = [];
+
+  if (!state.done && state.found.size === state.puzzle.words.length) {
+    state.done = true;
+    finishGame();
+  }
+
+  render();
+}
+
+function canSelect() {
+  if (!state || state.failed) return false;
+  if (!state.done) return true;
+  return Boolean(state.puzzle.bonus && !state.bonusFound);
+}
+
+function findPathMatch(path) {
+  const entries = [
+    ...state.puzzle.words.filter((entry) => !state.found.has(entry.word)),
+    ...(state.puzzle.bonus && !state.bonusFound ? [state.puzzle.bonus] : []),
+  ];
+  return entries.find((entry) => samePath(path, entry.path) || samePath(path, reversed(entry.path)));
+}
+
+function finishGame() {
+  stopTimer();
+  const puzzle = state.puzzle;
+  const won = !state.failed && state.found.size === puzzle.words.length;
+  const shouldTrack = state.mode === "daily" && !state.custom && !stats.seen[puzzle.id];
+
+  if (won) {
+    stats.unlocked[puzzle.themeKey] = true;
+    if (state.bonusFound) stats.bonusFound += 1;
+  }
+
+  if (shouldTrack) {
+    stats.seen[puzzle.id] = won ? "win" : "loss";
+    stats.played += 1;
+    if (won) {
+      stats.wins += 1;
+      stats.currentStreak += 1;
+      stats.bestStreak = Math.max(stats.bestStreak, stats.currentStreak);
+    } else {
+      stats.currentStreak = 0;
+    }
+  }
+
+  saveJson(STORAGE.stats, stats);
+}
+
+function shareText() {
+  const puzzle = state.puzzle;
+  const count = `${state.found.size}/${puzzle.words.length}`;
+  const bonus = state.bonusFound ? " + bonus" : "";
+  const mode = MODES[state.mode] || "Custom";
+  return [
+    `Zaney Search ${puzzle.seed}`,
+    `${mode} ${puzzle.themeLabel}: ${count}${bonus}`,
+    state.done && !state.failed ? "Illustration unlocked." : "Still searching.",
+    `${location.origin}${location.pathname}`,
+  ].join("\n");
+}
+
+async function shareGame() {
+  const text = shareText();
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: "Zaney Search", text });
+      return;
+    }
+    await navigator.clipboard.writeText(text);
+    notify("Copied share text");
+  } catch {
+    notify("Share cancelled");
+  }
+}
+
+function notify(message) {
+  clearTimeout(noticeTimer);
+  const node = $(".notice");
+  if (node) node.textContent = message;
+  noticeTimer = setTimeout(() => {
+    const latest = $(".notice");
+    if (latest) latest.textContent = "";
+  }, 1900);
+}
+
+function renderTopbar() {
+  return `
+    <header class="topbar">
+      <a class="brand" href="#">
+        <span class="brand-word">
+          <span>Zaney</span>
+          <span>Search</span>
+        </span>
+        <span class="brand-doodle" aria-hidden="true"></span>
+      </a>
+      <div class="generator-callout">
+        <span>Create puzzles and print books</span>
+        <span class="maker-links"><a href="#generator">Puzzle Generator</a><a href="#book-exporter">Book Studio</a></span>
+      </div>
+      ${renderModeTabs()}
+      <div class="top-stats" aria-label="Player stats">
+        <div><strong>${scorePoints().toLocaleString()}</strong><span>Points</span></div>
+        <div><strong>${stats.currentStreak}</strong><span>Day Streak</span></div>
+        <button class="menu-button" data-action="new" aria-label="New puzzle"><span></span><span></span><span></span></button>
+      </div>
+    </header>
+  `;
+}
+
+function scorePoints() {
+  return stats.wins * 250 + state.found.size * 35 + (state.bonusFound ? 100 : 0);
+}
+
+function renderModeTabs() {
+  return `
+    <div class="mode-bar" role="toolbar" aria-label="Game modes">
+      <button class="mode-chip ${settings.mode === "daily" ? "selected" : ""}" data-mode="daily">
+        <span class="mode-icon sun"></span>
+        Daily
+      </button>
+      <button class="mode-chip ${settings.mode === "relax" ? "selected" : ""}" data-mode="relax">
+        <span class="mode-icon leaf"></span>
+        Relax
+      </button>
+      <button class="mode-chip ${settings.mode === "timed" ? "selected" : ""}" data-mode="timed">
+        <span class="mode-icon clock"></span>
+        Timed
+      </button>
+      <button class="mode-chip twist ${settings.mode === "twist" ? "selected" : ""}" data-mode="twist">
+        Twist
+      </button>
+    </div>
+  `;
+}
+
+function renderThemeControls() {
+  const visibleTheme = settings.mode === "daily" && state?.puzzle ? state.puzzle.themeKey : settings.theme;
+  return `
+    <div class="tool-row">
+      <label>
+        <span>Theme</span>
+        <select data-setting="theme" ${settings.mode === "daily" ? "disabled" : ""}>
+          ${themeKeys()
+            .map(
+              (key) => `
+                <option value="${key}" ${visibleTheme === key ? "selected" : ""}>${THEMES[key].label}</option>
+              `,
+            )
+            .join("")}
+        </select>
+      </label>
+      <span class="catalog-count">${puzzleCount().toLocaleString()} validated puzzles</span>
+      <a class="studio-link" href="#book-exporter">Create a print book</a>
+    </div>
+  `;
+}
+
+function renderGrid() {
+  const found = foundPathKeys();
+  const selected = selectedKeys();
+  const puzzle = state.puzzle;
+
+  return `
+    <div class="grid-wrap">
+      <div class="letter-grid" style="--grid-size:${puzzle.size}" aria-label="Word search grid">
+        ${puzzle.grid
+          .map((row, rowIndex) =>
+            row
+              .map((letter, colIndex) => {
+                const key = `${rowIndex},${colIndex}`;
+                return `
+                  <button
+                    class="cell ${found.has(key) ? `found found-${found.get(key)}` : ""} ${selected.has(key) ? "selected" : ""}"
+                    data-cell="${key}"
+                    aria-label="${letter.toUpperCase()} row ${rowIndex + 1} column ${colIndex + 1}"
+                  >
+                    ${letter}
+                  </button>
+                `;
+              })
+              .join(""),
+          )
+          .join("")}
+      </div>
+    </div>
+  `;
+}
+
+function renderWordList() {
+  return `
+    <div class="word-list" aria-label="Words to find">
+      ${state.puzzle.words
+        .map(
+          (entry, index) => `
+            <span class="word-chip ${state.found.has(entry.word) ? "found" : ""}">
+              <span class="check-dot dot-${index % 8}" aria-hidden="true"></span>
+              ${entry.label}
+            </span>
+          `,
+        )
+        .join("")}
+    </div>
+  `;
+}
+
+function renderSidePanel() {
+  const puzzle = state.puzzle;
+  const complete = state.done && !state.failed;
+  const timed = state.mode === "timed";
+  const bonusLabel = puzzle.bonus
+    ? state.bonusFound
+      ? puzzle.bonus.label
+      : `${puzzle.bonus.word.length} letters, hidden`
+    : "None";
+
+  return `
+    <aside class="side-panel">
+      <section class="words-panel">
+        <h2><span></span>Words to Find<span></span></h2>
+        ${renderWordList()}
+      </section>
+
+      <section class="bonus-box ${state.bonusFound ? "found" : ""}">
+        <span><i aria-hidden="true"></i> Bonus word (hidden)</span>
+        <strong>${bonusLabel}</strong>
+      </section>
+
+      <section class="unlock-box ${complete ? "unlocked" : ""}">
+        <div class="unlock-copy">
+          <span>${complete ? "Puzzle complete!" : "Complete to unlock"}</span>
+          <strong>${puzzle.scene}</strong>
+        </div>
+        ${renderIllustration(puzzle.themeKey, complete)}
+      </section>
+
+      <button class="primary" data-action="share" ${state.found.size || state.done ? "" : "disabled"}>Share your find</button>
+
+      <div class="ad-slot" aria-label="Advertisement">
+        <span>Advertisement</span>
+        <strong>Reserved for Google AdSense</strong>
+      </div>
+    </aside>
+  `;
+}
+
+function renderBoardFooter() {
+  const elapsed = Math.floor((Date.now() - state.startedAt) / 1000);
+  const timeLabel = state.timeLimit ? formatTime(secondsLeft()) : formatTime(elapsed);
+  return `
+    <footer class="board-footer">
+      <div><span>Found</span><strong>${state.found.size}<small>/${state.puzzle.words.length}</small></strong></div>
+      <div><span>${state.timeLimit ? "Time Left" : "Time"}</span><strong class="timer-value">${timeLabel}</strong></div>
+      <div><span>Best Streak</span><strong>${stats.bestStreak}<small> days</small></strong></div>
+      <button class="footer-new" data-action="new"><span aria-hidden="true"></span>New Puzzle</button>
+      <button class="gear-button" data-action="share" aria-label="Share">Share</button>
+    </footer>
+  `;
+}
+
+function renderSceneRail(side) {
+  const label = state.puzzle.themeLabel;
+  return `
+    <aside class="scene-rail ${side}" aria-hidden="true">
+      ${side === "left" ? `<div class="hanging-sign"><span>${label}</span><i></i></div><div class="crab-art"></div>` : `<div class="lighthouse-art"></div>`}
+    </aside>
+  `;
+}
+
+function renderIllustration(themeKey, unlocked) {
+  const locked = unlocked ? "" : "locked";
+  const content = {
+    ocean: `<circle cx="70" cy="56" r="22"/><path d="M18 108c28-22 52-22 80 0s52 22 80 0"/><path d="M118 83c20-13 36-12 48 3-14 13-30 14-48-3Z"/><path d="M43 96c6-20 15-27 27-22-2 16-11 25-27 22Z"/>`,
+    forest: `<path d="M30 114 57 38l27 76Z"/><path d="M76 114 105 28l35 86Z"/><path d="M116 113c7-24 19-34 36-29 0 22-12 32-36 29Z"/><circle cx="48" cy="80" r="5"/>`,
+    space: `<circle cx="87" cy="70" r="34"/><circle cx="122" cy="42" r="10"/><path d="M28 112c34-28 83-31 134-8"/><path d="M52 40 66 52 52 64 38 52Z"/>`,
+    candy: `<path d="M54 44h76v55H54z"/><path d="m54 44-22 15 22 15M130 44l22 15-22 15"/><circle cx="92" cy="71" r="20"/><path d="M80 59c12 15 22 21 36 23"/>`,
+    music: `<path d="M70 34v70"/><path d="M70 38h58v48"/><circle cx="55" cy="106" r="16"/><circle cx="113" cy="88" r="16"/><path d="M28 62c18-19 35-19 53 0"/>`,
+    garden: `<path d="M91 112V69"/><circle cx="91" cy="58" r="15"/><circle cx="73" cy="64" r="15"/><circle cx="109" cy="64" r="15"/><path d="M39 114c13-29 33-35 57-18M98 101c19-22 38-22 57 0"/>`,
+    city: `<path d="M30 113V58h28v55M72 113V34h34v79M119 113V70h33v43"/><path d="M80 49h8M96 49h8M80 69h8M96 69h8M39 74h8M128 85h8"/>`,
+    kitchen: `<path d="M48 95h89l-12 19H60z"/><path d="M69 78c-12-20 4-25-1-43M94 78c-12-20 4-25-1-43M119 78c-12-20 4-25-1-43"/><path d="M37 83h111"/>`,
+  }[themeKey];
+
+  return `
+    <svg class="theme-art ${locked}" viewBox="0 0 184 132" role="img" aria-label="${unlocked ? "Unlocked scene" : "Locked scene"}">
+      <rect x="8" y="8" width="168" height="116" rx="8"></rect>
+      <g>${content}</g>
+    </svg>
+  `;
+}
+
+function renderGame() {
+  const puzzle = state.puzzle;
+  const twistNote = puzzle.twistCount ? `<span>${puzzle.twistCount} twist paths</span>` : "";
+  const failed = state.failed ? `<span class="rare-note">Time up</span>` : "";
+
+  return `
+    <div class="shell game-shell">
+      ${renderTopbar()}
+      <main class="game-layout">
+        ${renderSceneRail("left")}
+        <section class="play-area">
+          <div class="game-head">
+            <div>
+              <h1>${puzzle.themeLabel} search</h1>
+              <p>
+                <span>${puzzle.seed}</span>
+                <span>${state.found.size}/${puzzle.words.length} found</span>
+                ${twistNote}
+                ${failed}
+              </p>
+            </div>
+            <div class="notice" role="status"></div>
+          </div>
+          ${renderThemeControls()}
+          ${renderGrid()}
+          ${renderBoardFooter()}
+        </section>
+        ${renderSidePanel()}
+        ${renderSceneRail("right")}
+      </main>
+    </div>
+  `;
+}
+
+function renderGenerator() {
+  return `
+    <div class="shell">
+      ${renderTopbar()}
+      <main class="generator-layout">
+        <section class="generator-panel">
+          <h1>Puzzle generator</h1>
+          <form id="generator-form">
+            <label>
+              <span>Theme name</span>
+              <input name="title" autocomplete="off" placeholder="Birthday reef" />
+            </label>
+            <label>
+              <span>Words</span>
+              <textarea name="words" rows="7" placeholder="coral, shell, tide, pearl, lagoon, anchor, island, dolphin" required></textarea>
+            </label>
+            <label>
+              <span>Bonus word</span>
+              <input name="bonus" autocomplete="off" placeholder="treasure" />
+            </label>
+            <label class="toggle">
+              <input type="checkbox" name="twist" />
+              <span>Add Zaney Twist paths</span>
+            </label>
+            <button class="primary" type="submit">Create puzzle</button>
+          </form>
+        </section>
+        <section class="generator-output">
+          <div class="output-status">${puzzleCount().toLocaleString()} built-in finishable puzzles. Custom puzzles are validated before sharing.</div>
+          <pre id="puzzle-output"></pre>
+          <button data-action="copy-puzzle" disabled>Copy JSON</button>
+          <a class="custom-link" href="#" hidden>Play custom puzzle</a>
+          <a class="custom-link book-studio-link" href="#book-exporter">Open Book Studio</a>
+        </section>
+      </main>
+    </div>
+  `;
+}
+
+function countBy(items, keyFor) {
+  return items.reduce((counts, item) => {
+    const key = keyFor(item);
+    counts[key] = (counts[key] || 0) + 1;
+    return counts;
+  }, {});
+}
+
+function bookPalette(plan) {
+  if (plan.config.ink === "color") return plan.brand;
+  return {
+    ink: "#171717",
+    accent: "#3c3c3c",
+    highlight: "#d9d9d9",
+    soft: "#f1f1f1",
+  };
+}
+
+function renderBookPage(plan, pageNumber, content, options = {}) {
+  const palette = bookPalette(plan);
+  const side = pageNumber % 2 ? "recto" : "verso";
+  const classes = ["book-page", side, options.className || ""].filter(Boolean).join(" ");
+  const runningHead = options.runningHead === false
+    ? ""
+    : `<div class="book-running-head"><span>${escapeHtml(plan.config.series)}</span><span>Volume ${plan.config.volume}</span></div>`;
+  const pageNumberHtml = options.showNumber === false ? "" : `<div class="book-folio">${pageNumber}</div>`;
+  return `
+    <article class="${classes}" data-book-page="${pageNumber}">
+      ${runningHead}
+      ${content}
+      ${pageNumberHtml}
+    </article>
+  `;
+}
+
+function renderTitlePage(plan) {
+  return `
+    <div class="book-title-page">
+      <div class="book-kicker">${escapeHtml(plan.config.series)} · Volume ${plan.config.volume}</div>
+      <div class="book-zaney-mark"><span>Zaney</span><strong>Word</strong></div>
+      <h1>${escapeHtml(plan.config.title)}</h1>
+      <p>${escapeHtml(plan.config.subtitle)}</p>
+      <div class="book-title-rule"><i></i><i></i><i></i></div>
+      <div class="book-author">Created by ${escapeHtml(plan.config.author)}</div>
+      <small>${escapeHtml(plan.config.imprint)}</small>
+    </div>
+  `;
+}
+
+function renderLegalPage(plan) {
+  const year = new Date(plan.createdAt).getFullYear();
+  return `
+    <div class="book-front-copy book-legal-page">
+      <div>
+        <div class="book-zaney-mark compact"><span>Zaney</span><strong>Word</strong></div>
+        <h2>Publication details</h2>
+      </div>
+      <div class="legal-copy">
+        <p><strong>${escapeHtml(plan.config.title)}</strong></p>
+        <p>${escapeHtml(plan.config.series)}, Volume ${plan.config.volume}</p>
+        <p>Copyright © ${year} ${escapeHtml(plan.config.author)}. All rights reserved.</p>
+        <p>Published by ${escapeHtml(plan.config.imprint)}.</p>
+        <p>No part of this book may be reproduced or distributed without permission, except brief quotations used in reviews.</p>
+        <p>Each puzzle in this edition was generated and validated by the Zaney Word engine. Puzzle register: <strong>${escapeHtml(plan.bookKey)}</strong>.</p>
+        <p>ISBN: ______________________________</p>
+        <p>Printed in: _________________________</p>
+      </div>
+      <div class="legal-note">This interior is independently produced and is not affiliated with or endorsed by Amazon.</div>
+    </div>
+  `;
+}
+
+function renderHowToPage(plan) {
+  const enabledTypes = plan.config.types.map((key) => BOOK_TYPES[key]);
+  return `
+    <div class="book-front-copy">
+      <span class="book-section-label">Before you begin</span>
+      <h2>How to play</h2>
+      <p class="book-lede">Find every word in the list. Words can travel horizontally, vertically, diagonally, forwards, or backwards. Each puzzle also hides one unlisted bonus word.</p>
+      <ol class="book-steps">
+        <li><strong>Scan the grid.</strong><span>Start with unusual letters and longer words.</span></li>
+        <li><strong>Circle each answer.</strong><span>Cross it off the list as you go.</span></li>
+        <li><strong>Look for the bonus.</strong><span>Its length is shown below the word list.</span></li>
+        <li><strong>Check the back.</strong><span>Every puzzle has a matching solution.</span></li>
+      </ol>
+      <h3>Your puzzle mix</h3>
+      <div class="book-type-guide">
+        ${enabledTypes
+          .map((type) => `<div><strong>${escapeHtml(type.label)}</strong><span>${escapeHtml(type.instruction)}</span></div>`)
+          .join("")}
+      </div>
+    </div>
+  `;
+}
+
+function renderCollectionPage(plan) {
+  const typeCounts = countBy(plan.puzzles, (puzzle) => puzzle.typeKey);
+  const themeCounts = countBy(plan.puzzles, (puzzle) => puzzle.themeKey);
+  return `
+    <div class="book-front-copy">
+      <span class="book-section-label">Collection map</span>
+      <h2>${plan.puzzles.length} original puzzles</h2>
+      <p class="book-lede">This volume has passed the finishability check and the cross-book no-repeat guard.</p>
+      <div class="book-count-grid">
+        <section>
+          <h3>By style</h3>
+          ${Object.entries(typeCounts)
+            .map(([key, count]) => `<p><span>${escapeHtml(BOOK_TYPES[key].label)}</span><strong>${count}</strong></p>`)
+            .join("")}
+        </section>
+        <section>
+          <h3>By theme</h3>
+          ${Object.entries(themeCounts)
+            .map(([key, count]) => `<p><span>${escapeHtml(THEMES[key].label)}</span><strong>${count}</strong></p>`)
+            .join("")}
+        </section>
+      </div>
+      <div class="book-audit-stamp"><strong>NO REPEATS</strong><span>${plan.puzzles.length} unique fingerprints · ${plan.repeatCheck.comparedAgainstPuzzles} earlier puzzles checked</span></div>
+    </div>
+  `;
+}
+
+function renderPrintGrid(puzzle, solution = false) {
+  const answerCells = new Set();
+  const bonusCells = new Set();
+  if (solution) {
+    puzzle.words.forEach((entry) => entry.path.forEach(({ row, col }) => answerCells.add(`${row},${col}`)));
+    puzzle.bonus?.path.forEach(({ row, col }) => bonusCells.add(`${row},${col}`));
+  }
+  return `
+    <div class="print-letter-grid ${solution ? "solution-grid" : ""}" style="--print-grid-size:${puzzle.size}">
+      ${puzzle.grid
+        .map((row, rowIndex) => row
+          .map((letter, colIndex) => {
+            const key = `${rowIndex},${colIndex}`;
+            const classes = [answerCells.has(key) ? "is-answer" : "", bonusCells.has(key) ? "is-bonus" : ""]
+              .filter(Boolean)
+              .join(" ");
+            return `<span class="${classes}">${letter.toUpperCase()}</span>`;
+          })
+          .join(""))
+        .join("")}
+    </div>
+  `;
+}
+
+function renderPuzzlePage(plan, puzzle) {
+  return `
+    <div class="print-puzzle">
+      <header class="print-puzzle-head">
+        <div><span>Puzzle ${puzzle.number}</span><h2>${escapeHtml(puzzle.themeLabel)} Search</h2></div>
+        <strong>${escapeHtml(puzzle.typeLabel)}</strong>
+      </header>
+      <p class="print-instruction">${escapeHtml(puzzle.typeInstruction)}</p>
+      ${renderPrintGrid(puzzle)}
+      <div class="print-word-panel">
+        <h3>Words to find</h3>
+        <div class="print-word-list">
+          ${puzzle.words.map((entry) => `<span>${entry.label}</span>`).join("")}
+        </div>
+        ${puzzle.bonus ? `<p>Bonus hunt: one hidden ${puzzle.bonus.word.length}-letter word</p>` : ""}
+      </div>
+      <div class="print-puzzle-id">Puzzle proof ${puzzle.fingerprint}</div>
+    </div>
+  `;
+}
+
+function renderSolutionTile(puzzle) {
+  return `
+    <section class="solution-tile">
+      <header><strong>${puzzle.number}. ${escapeHtml(puzzle.themeLabel)}</strong><span>${escapeHtml(BOOK_TYPES[puzzle.typeKey].shortLabel)}</span></header>
+      ${renderPrintGrid(puzzle, true)}
+      <p>${puzzle.words.map((entry) => entry.label).join(" · ")}</p>
+      ${puzzle.bonus ? `<small>Bonus: <strong>${puzzle.bonus.label}</strong></small>` : ""}
+    </section>
+  `;
+}
+
+function renderBookPages(plan) {
+  const pages = [];
+  let pageNumber = 1;
+  pages.push(renderBookPage(plan, pageNumber++, renderTitlePage(plan), { className: "front-page", runningHead: false, showNumber: false }));
+  pages.push(renderBookPage(plan, pageNumber++, renderLegalPage(plan), { className: "front-page", runningHead: false, showNumber: false }));
+  pages.push(renderBookPage(plan, pageNumber++, renderHowToPage(plan), { className: "front-page" }));
+  pages.push(renderBookPage(plan, pageNumber++, renderCollectionPage(plan), { className: "front-page" }));
+
+  for (const puzzle of plan.puzzles) {
+    pages.push(renderBookPage(plan, pageNumber++, renderPuzzlePage(plan, puzzle), { className: "puzzle-page" }));
+  }
+
+  for (let index = 0; index < plan.pages.sectionSpacerPages; index += 1) {
+    pages.push(renderBookPage(plan, pageNumber++, `<div class="intentional-blank">This page intentionally left blank.</div>`, { runningHead: false, showNumber: false }));
+  }
+
+  pages.push(
+    renderBookPage(
+      plan,
+      pageNumber++,
+      `<div class="solution-divider"><span>Check your trail</span><h2>Solutions</h2><p>Shaded letters show the listed answers. The darker path reveals each bonus word.</p></div>`,
+      { className: "solution-divider-page", runningHead: false },
+    ),
+  );
+
+  for (let index = 0; index < plan.puzzles.length; index += plan.pages.solutionsPerPage) {
+    const chunk = plan.puzzles.slice(index, index + plan.pages.solutionsPerPage);
+    pages.push(
+      renderBookPage(
+        plan,
+        pageNumber++,
+        `<div class="solutions-page"><h2>Solutions ${chunk[0].number}-${chunk[chunk.length - 1].number}</h2><div class="solution-grid-layout count-${plan.pages.solutionsPerPage}">${chunk.map(renderSolutionTile).join("")}</div></div>`,
+        { className: "solutions-book-page" },
+      ),
+    );
+  }
+
+  for (let index = 0; index < plan.pages.paddingPages; index += 1) {
+    const notes = index === 0
+      ? `<div class="notes-page"><span class="book-section-label">Zaney notes</span><h2>Favourite finds</h2>${Array.from({ length: 12 }, () => "<i></i>").join("")}</div>`
+      : `<div class="intentional-blank">This page intentionally left blank.</div>`;
+    pages.push(renderBookPage(plan, pageNumber++, notes, { runningHead: false, showNumber: index === 0 }));
+  }
+
+  if (pages.length !== plan.pages.pageCount) {
+    throw new Error(`Page-plan mismatch: expected ${plan.pages.pageCount}, rendered ${pages.length}.`);
+  }
+  return pages.join("");
+}
+
+function updateBookPageStyle(plan) {
+  let node = $("#book-page-size");
+  if (!node) {
+    node = document.createElement("style");
+    node.id = "book-page-size";
+    document.head.append(node);
+  }
+  node.textContent = `@page { size: ${plan.pages.trim.width}in ${plan.pages.trim.height}in; margin: 0; }`;
+}
+
+function configForLibraryEntry(entry) {
+  return entry?.config || {
+    ...DEFAULT_BOOK_CONFIG,
+    title: entry?.title || DEFAULT_BOOK_CONFIG.title,
+    series: entry?.series || DEFAULT_BOOK_CONFIG.series,
+    volume: entry?.volume || 1,
+    trim: entry?.trim || DEFAULT_BOOK_CONFIG.trim,
+    ink: entry?.ink || DEFAULT_BOOK_CONFIG.ink,
+    puzzleCount: entry?.puzzleCount || entry?.signatures?.length || DEFAULT_BOOK_CONFIG.puzzleCount,
+  };
+}
+
+function nextVolumeForSeries(series) {
+  const volumes = bookRegistry
+    .filter((entry) => String(entry?.series || "").toLowerCase() === String(series || "").toLowerCase())
+    .map((entry) => Number(entry.volume) || 0);
+  return Math.max(0, ...volumes) + 1;
+}
+
+function renderTrimOptions(selected) {
+  const groups = ["Regular", "Large"];
+  return groups
+    .map((group) => {
+      const options = Object.entries(TRIM_SIZES)
+        .filter(([, trim]) => trim.group === group)
+        .map(([key, trim]) => `<option value="${key}" ${selected === key ? "selected" : ""}>${trim.label}${trim.recommended ? " · Recommended" : ""}</option>`)
+        .join("");
+      return `<optgroup label="KDP ${group} trim sizes">${options}</optgroup>`;
+    })
+    .join("");
+}
+
+function bookStatusLabel(entry) {
+  return { exported: "PDF exported", imported: "Imported", saved: "Saved" }[entry?.status] || "Saved";
+}
+
+function renderBookLibrary() {
+  const entries = [...bookRegistry].sort((a, b) => {
+    const seriesOrder = String(a.series || "").localeCompare(String(b.series || ""));
+    return seriesOrder || (Number(a.volume) || 0) - (Number(b.volume) || 0);
+  });
+  return `
+    <section class="book-library" aria-label="Created books library">
+      <header>
+        <div><span>Created books</span><strong>${entries.length} ${entries.length === 1 ? "book" : "books"}</strong></div>
+        <button type="button" data-action="new-library-book">+ New book</button>
+      </header>
+      <div class="book-library-list">
+        ${entries.length
+          ? entries.map((entry) => {
+            const trim = TRIM_SIZES[entry.trim || entry.config?.trim];
+            const active = activeBookKey === entry.bookKey;
+            return `
+              <article class="book-library-card ${active ? "active" : ""}">
+                <div class="library-book-spine" aria-hidden="true"></div>
+                <div class="library-book-copy">
+                  <span>${escapeHtml(entry.series)} · Volume ${entry.volume}</span>
+                  <strong>${escapeHtml(entry.title)}</strong>
+                  <small>${trim?.label || "KDP trim"} · ${entry.puzzleCount || entry.signatures?.length || 0} puzzles · ${entry.pageCount || "–"} pages</small>
+                </div>
+                <div class="library-book-actions">
+                  <span class="library-status ${escapeHtml(entry.status || "saved")}">${bookStatusLabel(entry)}</span>
+                  <button type="button" data-open-book="${escapeHtml(entry.bookKey)}">Open</button>
+                  <button type="button" data-duplicate-book="${escapeHtml(entry.bookKey)}">Duplicate</button>
+                </div>
+              </article>
+            `;
+          }).join("")
+          : `<div class="book-library-empty"><strong>Your series starts here.</strong><span>Save this book and it will appear in the library with its protected puzzle register.</span></div>`}
+      </div>
+    </section>
+  `;
+}
+
+function renderBookStudio() {
+  if (!bookPlan) {
+    const latest = [...bookRegistry].sort((a, b) => String(b.updatedAt || b.exportedAt || "").localeCompare(String(a.updatedAt || a.exportedAt || "")))[0];
+    if (latest) {
+      bookPlan = createBookPlan(configForLibraryEntry(latest), bookRegistry);
+      activeBookKey = latest.bookKey;
+    } else {
+      bookPlan = createBookPlan(DEFAULT_BOOK_CONFIG, bookRegistry);
+    }
+  }
+  updateBookPageStyle(bookPlan);
+  const config = bookPlan.config;
+  const registeredPuzzleCount = bookRegistry.reduce((sum, entry) => sum + (entry.signatures?.length || 0), 0);
+  const style = [
+    `--book-width:${bookPlan.pages.trim.width}in`,
+    `--book-height:${bookPlan.pages.trim.height}in`,
+    `--book-inside:${bookPlan.pages.margins.inside}in`,
+    `--book-outside:${bookPlan.pages.margins.outside}in`,
+    `--book-top:${bookPlan.pages.margins.top}in`,
+    `--book-bottom:${bookPlan.pages.margins.bottom}in`,
+    ...Object.entries(bookPalette(bookPlan)).map(([key, value]) => `--book-${key}:${value}`),
+  ].join(";");
+
+  return `
+    <div class="shell book-studio-shell">
+      ${renderTopbar()}
+      <main class="book-studio">
+        <aside class="book-controls">
+          <div class="book-studio-heading">
+            <span>Print production</span>
+            <h1>Book Studio</h1>
+            <p>Build a validated, no-repeat paperback interior from the Zaney Word puzzle engine.</p>
+          </div>
+          ${renderBookLibrary()}
+          <form id="book-form">
+            <fieldset>
+              <legend>Book identity</legend>
+              <label><span>Title</span><input name="title" value="${escapeHtml(config.title)}" required /></label>
+              <label><span>Subtitle</span><input name="subtitle" value="${escapeHtml(config.subtitle)}" /></label>
+              <div class="book-form-row">
+                <label><span>Series</span><input name="series" value="${escapeHtml(config.series)}" required /></label>
+                <label class="volume-field"><span>Volume</span><input name="volume" type="number" min="1" max="999" value="${config.volume}" /></label>
+              </div>
+              <div class="book-form-row">
+                <label><span>Author / creator</span><input name="author" value="${escapeHtml(config.author)}" /></label>
+                <label><span>Imprint</span><input name="imprint" value="${escapeHtml(config.imprint)}" /></label>
+              </div>
+            </fieldset>
+
+            <fieldset>
+              <legend>Print format</legend>
+              <div class="book-form-row thirds">
+                <label><span>Amazon KDP trim size</span><select name="trim">${renderTrimOptions(config.trim)}</select></label>
+                <label><span>Interior ink</span><select name="ink"><option value="bw" ${config.ink === "bw" ? "selected" : ""}>Black & white</option><option value="color" ${config.ink === "color" ? "selected" : ""}>Premium color</option></select></label>
+                <label><span>Puzzles</span><input name="puzzleCount" type="number" min="20" max="120" step="10" value="${config.puzzleCount}" /></label>
+              </div>
+              <p class="trim-guidance"><strong>${bookPlan.pages.trim.group} trim</strong><span>${bookPlan.pages.trim.width} × ${bookPlan.pages.trim.height} in · no bleed · up to ${bookPlan.pages.maxPages} pages for this ink choice</span></p>
+              <label><span>Brand style</span><select name="brand">${Object.entries(BRAND_STYLES).map(([key, brand]) => `<option value="${key}" ${config.brand === key ? "selected" : ""}>${brand.label}</option>`).join("")}</select></label>
+            </fieldset>
+
+            <fieldset>
+              <legend>Puzzle styles</legend>
+              <div class="book-check-grid type-checks">
+                ${Object.entries(BOOK_TYPES).map(([key, type]) => `<label><input type="checkbox" name="types" value="${key}" ${config.types.includes(key) ? "checked" : ""}/><span><strong>${type.label}</strong><small>${type.size} x ${type.size} · ${type.wordCount} words</small></span></label>`).join("")}
+              </div>
+            </fieldset>
+
+            <fieldset>
+              <legend>Themes</legend>
+              <div class="book-check-grid theme-checks">
+                ${themeKeys().map((key) => `<label><input type="checkbox" name="themes" value="${key}" ${config.themes.includes(key) ? "checked" : ""}/><span>${THEMES[key].label}</span></label>`).join("")}
+              </div>
+            </fieldset>
+            <button class="primary book-build-button" type="submit">Build fresh interior</button>
+          </form>
+
+          <div class="book-production-card">
+            <div><span>Interior</span><strong>${bookPlan.pages.pageCount} pages</strong></div>
+            <div><span>Safe gutter</span><strong>${bookPlan.pages.margins.inside.toFixed(3)} in</strong></div>
+            <div><span>Repeat check</span><strong>${bookPlan.repeatCheck.duplicates === 0 ? "Clear" : "Review"}</strong></div>
+            <div><span>Registry</span><strong>${registeredPuzzleCount} puzzles</strong></div>
+          </div>
+          <p class="book-status" role="status">${bookPlan.puzzles.length} finishable puzzles · 0 repeats · ${bookPlan.repeatCheck.comparedAgainstPuzzles} earlier puzzle signatures checked</p>
+          <div class="book-export-actions">
+            <button type="button" data-action="save-library-book">Save to book library</button>
+            <button class="primary" type="button" data-action="export-book">Export print PDF</button>
+            <button type="button" data-action="download-manifest">Download production manifest</button>
+            <label class="manifest-import"><span>Restore no-repeat history</span><input type="file" accept="application/json,.json" data-action="import-manifest" /></label>
+          </div>
+          <div class="print-help"><strong>PDF handoff</strong><span>The export opens the system print dialog. Choose “Save as PDF”, use 100% scale, keep headers and footers off, and retain the exact page size.</span></div>
+        </aside>
+
+        <section class="book-preview-frame" aria-label="Book interior preview">
+          <div class="preview-toolbar"><div><span>Live interior proof</span><strong>${escapeHtml(config.title)}</strong></div><div><span>${bookPlan.pages.trim.label}</span><span>${bookPlan.pages.pageCount} pages</span><span>${config.ink === "color" ? "Premium color" : "B&W"}</span></div></div>
+          <div class="book-pages layout-${bookPlan.pages.trim.layout}" style="${style}">${renderBookPages(bookPlan)}</div>
+        </section>
+      </main>
+    </div>
+  `;
+}
+
+function isGenerator() {
+  return location.hash === "#generator";
+}
+
+function isBookExporter() {
+  return location.hash === "#book-exporter";
+}
+
+function parseCustomPuzzle() {
+  if (!location.hash.startsWith("#puzzle=")) return null;
+  try {
+    const payload = JSON.parse(atob(decodeURIComponent(location.hash.replace("#puzzle=", ""))));
+    const words = normalizeWords(payload.words || [], 12);
+    if (words.length < 6) return null;
+    return {
+      id: payload.id || `custom-${Date.now()}`,
+      seed: payload.seed || "custom",
+      title: payload.title || "Custom search",
+      themeKey: THEMES[payload.themeKey] ? payload.themeKey : "ocean",
+      words,
+      bonus: normalizeWords([payload.bonus || ""], 12)[0],
+      size: Number(payload.size) || 12,
+      twist: Boolean(payload.twist),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function render() {
+  if (isGenerator()) {
+    stopTimer();
+    $("#app").innerHTML = renderGenerator();
+    bindEvents();
+    return;
+  }
+
+  if (isBookExporter()) {
+    stopTimer();
+    $("#app").innerHTML = renderBookStudio();
+    bindEvents();
+    return;
+  }
+
+  const custom = parseCustomPuzzle();
+  const shouldCreate = !state || (custom ? state.puzzle.id !== custom.id : state.custom || state.mode !== settings.mode);
+  if (shouldCreate) createGame(custom);
+  $("#app").innerHTML = renderGame();
+  bindEvents();
+}
+
+function updateSetting(key, value) {
+  settings = { ...settings, [key]: value };
+  saveJson(STORAGE.settings, settings);
+  createGame();
+  render();
+}
+
+function bindEvents() {
+  $$("[data-mode]").forEach((button) => {
+    button.addEventListener("click", () => updateSetting("mode", button.dataset.mode));
+  });
+
+  $$("[data-setting]").forEach((control) => {
+    control.addEventListener("change", () => updateSetting(control.dataset.setting, control.value));
+  });
+
+  $$("[data-action='new']").forEach((button) => {
+    button.addEventListener("click", () => {
+      if (settings.mode === "daily") settings.mode = "relax";
+      createGame();
+      render();
+    });
+  });
+
+  $$("[data-action='share']").forEach((button) => button.addEventListener("click", shareGame));
+
+  const grid = $(".letter-grid");
+  if (grid) {
+    grid.addEventListener("pointerdown", handlePointerDown);
+    grid.addEventListener("pointermove", handlePointerMove);
+  }
+
+  const form = $("#generator-form");
+  if (form) form.addEventListener("submit", handleGenerator);
+
+  const copy = $("[data-action='copy-puzzle']");
+  if (copy) copy.addEventListener("click", copyPuzzleJson);
+
+  const bookForm = $("#book-form");
+  if (bookForm) bookForm.addEventListener("submit", handleBookBuild);
+
+  const exportBookButton = $("[data-action='export-book']");
+  if (exportBookButton) exportBookButton.addEventListener("click", exportBookPdf);
+
+  const manifestButton = $("[data-action='download-manifest']");
+  if (manifestButton) manifestButton.addEventListener("click", downloadBookManifest);
+
+  const manifestInput = $("[data-action='import-manifest']");
+  if (manifestInput) manifestInput.addEventListener("change", importBookManifest);
+
+  const saveBookButton = $("[data-action='save-library-book']");
+  if (saveBookButton) saveBookButton.addEventListener("click", saveCurrentBook);
+
+  const newBookButton = $("[data-action='new-library-book']");
+  if (newBookButton) newBookButton.addEventListener("click", createNewLibraryBook);
+
+  $$('[data-open-book]').forEach((button) => button.addEventListener("click", () => openLibraryBook(button.dataset.openBook)));
+  $$('[data-duplicate-book]').forEach((button) => button.addEventListener("click", () => duplicateLibraryBook(button.dataset.duplicateBook)));
+}
+
+function cellFromEvent(event) {
+  const target = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-cell]");
+  if (!target) return null;
+  const [row, col] = target.dataset.cell.split(",").map(Number);
+  return { row, col };
+}
+
+function handlePointerDown(event) {
+  const cell = event.target.closest("[data-cell]");
+  if (!cell || !canSelect()) return;
+  event.preventDefault();
+  const [row, col] = cell.dataset.cell.split(",").map(Number);
+  selecting = true;
+  state.selected = [{ row, col }];
+  paintSelection();
+}
+
+function handlePointerMove(event) {
+  if (!selecting) return;
+  const cell = cellFromEvent(event);
+  if (cell) addSelection(cell);
+}
+
+function handlePointerUp() {
+  if (!selecting) return;
+  selecting = false;
+  finishSelection();
+}
+
+function handleGenerator(event) {
+  event.preventDefault();
+  const form = new FormData(event.currentTarget);
+  const words = normalizeWords(String(form.get("words") || "").split(/[\s,]+/), 12);
+  const output = $("#puzzle-output");
+  const copy = $("[data-action='copy-puzzle']");
+  const link = $(".custom-link");
+
+  if (words.length < 6) {
+    output.textContent = "Add at least 6 words, each 4 to 12 letters.";
+    return;
+  }
+
+  const puzzle = {
+    id: `custom-${todayId()}-${words[0]}`,
+    seed: `custom-${todayId()}`,
+    title: String(form.get("title") || "Custom search").trim(),
+    themeKey: settings.theme || "ocean",
+    words: words.slice(0, 10),
+    bonus: normalizeWords([form.get("bonus") || ""], 12)[0],
+    size: 12,
+    twist: Boolean(form.get("twist")),
+  };
+
+  const generated = generatePuzzle({
+    id: puzzle.id,
+    mode: puzzle.twist ? "twist" : "custom",
+    seed: puzzle.seed,
+    theme: puzzle.themeKey,
+    custom: puzzle,
+  });
+
+  if (!validatePuzzle(generated)) {
+    output.textContent = "This set could not be validated. Try shorter words.";
+    return;
+  }
+
+  latestPuzzleJson = JSON.stringify({ ...puzzle, placedWords: generated.words, bonusPlacement: generated.bonus }, null, 2);
+  output.textContent = latestPuzzleJson;
+  copy.disabled = false;
+  const compact = { ...puzzle };
+  link.href = `#puzzle=${encodeURIComponent(btoa(JSON.stringify(compact)))}`;
+  link.hidden = false;
+}
+
+async function copyPuzzleJson() {
+  if (!latestPuzzleJson) return;
+  await navigator.clipboard.writeText(latestPuzzleJson);
+  $("[data-action='copy-puzzle']").textContent = "Copied";
+}
+
+function bookConfigFromForm(formNode) {
+  const form = new FormData(formNode);
+  return {
+    title: form.get("title"),
+    subtitle: form.get("subtitle"),
+    series: form.get("series"),
+    volume: form.get("volume"),
+    author: form.get("author"),
+    imprint: form.get("imprint"),
+    trim: form.get("trim"),
+    ink: form.get("ink"),
+    brand: form.get("brand"),
+    puzzleCount: form.get("puzzleCount"),
+    types: form.getAll("types"),
+    themes: form.getAll("themes"),
+  };
+}
+
+function handleBookBuild(event) {
+  event.preventDefault();
+  const status = $(".book-status");
+  try {
+    if (status) status.textContent = "Building and validating a fresh interior…";
+    bookPlan = createBookPlan(bookConfigFromForm(event.currentTarget), bookRegistry);
+    activeBookKey = bookRegistry.some((entry) => entry.bookKey === bookPlan.bookKey) ? bookPlan.bookKey : null;
+    render();
+    $(".book-preview-frame")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (error) {
+    if (status) status.textContent = error.message;
+  }
+}
+
+function registerCurrentBook(status = "saved") {
+  if (!bookPlan) return null;
+  const existing = bookRegistry.find((entry) => entry.bookKey === bookPlan.bookKey) || null;
+  const entry = registryEntryForPlan(bookPlan, status, existing);
+  bookRegistry = upsertRegistryEntry(bookRegistry, entry);
+  saveJson(STORAGE.books, bookRegistry);
+  activeBookKey = entry.bookKey;
+  return entry;
+}
+
+function saveCurrentBook() {
+  const entry = registerCurrentBook("saved");
+  if (!entry) return;
+  render();
+  const status = $(".book-status");
+  if (status) status.textContent = `${entry.title} is saved in your book library with ${entry.signatures.length} protected puzzles.`;
+}
+
+function createNewLibraryBook() {
+  const source = bookPlan?.config || DEFAULT_BOOK_CONFIG;
+  const volume = nextVolumeForSeries(source.series);
+  bookPlan = createBookPlan({
+    ...source,
+    title: "Untitled Zaney Word Book",
+    subtitle: "A new word-search adventure",
+    volume,
+  }, bookRegistry);
+  activeBookKey = null;
+  render();
+  const status = $(".book-status");
+  if (status) status.textContent = `New unsaved volume ${volume}. Choose its settings, rebuild the preview, then save it to the library.`;
+}
+
+function openLibraryBook(bookKey) {
+  const entry = bookRegistry.find((book) => book.bookKey === bookKey);
+  if (!entry) return;
+  try {
+    bookPlan = createBookPlan(configForLibraryEntry(entry), bookRegistry);
+    activeBookKey = entry.bookKey;
+    render();
+    const status = $(".book-status");
+    if (status) status.textContent = `Opened ${entry.title} from the book library.`;
+  } catch (error) {
+    const status = $(".book-status");
+    if (status) status.textContent = error.message;
+  }
+}
+
+function duplicateLibraryBook(bookKey) {
+  const entry = bookRegistry.find((book) => book.bookKey === bookKey);
+  if (!entry) return;
+  const source = configForLibraryEntry(entry);
+  const volume = nextVolumeForSeries(source.series);
+  bookPlan = createBookPlan({ ...source, volume }, bookRegistry);
+  activeBookKey = null;
+  render();
+  const status = $(".book-status");
+  if (status) status.textContent = `Created an unsaved volume ${volume} from ${entry.title}. Its puzzles are all new.`;
+}
+
+function exportBookPdf() {
+  if (!bookPlan) return;
+  registerCurrentBook("exported");
+  const originalTitle = document.title;
+  document.title = `${slugify(bookPlan.config.title)}-volume-${bookPlan.config.volume}-interior`;
+  const restoreTitle = () => {
+    document.title = originalTitle;
+    window.removeEventListener("afterprint", restoreTitle);
+  };
+  window.addEventListener("afterprint", restoreTitle);
+  setTimeout(() => window.print(), 60);
+}
+
+function downloadBookManifest() {
+  if (!bookPlan) return;
+  const existing = bookRegistry.find((entry) => entry.bookKey === bookPlan.bookKey);
+  registerCurrentBook(existing?.status === "exported" ? "exported" : "saved");
+  const manifest = manifestForPlan(bookPlan);
+  const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: "application/json" });
+  const href = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = href;
+  link.download = `${bookPlan.bookKey}-manifest.json`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(href);
+  const status = $(".book-status");
+  if (status) status.textContent = "Manifest downloaded and this volume is now protected by the no-repeat registry.";
+}
+
+async function importBookManifest(event) {
+  const status = $(".book-status");
+  const file = event.currentTarget.files?.[0];
+  if (!file) return;
+  try {
+    const manifest = JSON.parse(await file.text());
+    const entry = registryEntryFromManifest(manifest);
+    bookRegistry = upsertRegistryEntry(bookRegistry, entry);
+    saveJson(STORAGE.books, bookRegistry);
+    bookPlan = createBookPlan(configForLibraryEntry(entry), bookRegistry);
+    activeBookKey = entry.bookKey;
+    render();
+    const latestStatus = $(".book-status");
+    if (latestStatus) latestStatus.textContent = `Restored ${entry.signatures.length} protected puzzle signatures from ${entry.title}.`;
+  } catch (error) {
+    if (status) status.textContent = error.message;
+    event.currentTarget.value = "";
+  }
+}
+
+document.addEventListener("pointerup", handlePointerUp);
+window.addEventListener("hashchange", () => {
+  state = null;
+  render();
+});
+
+createGame(parseCustomPuzzle());
+render();

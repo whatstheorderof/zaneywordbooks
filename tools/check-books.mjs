@@ -1,0 +1,101 @@
+import {
+  BOOK_TYPES,
+  TRIM_SIZES,
+  canonicalPuzzleSignature,
+  createBookPlan,
+  manifestForPlan,
+  registryEntryForPlan,
+  registryEntryFromManifest,
+  upsertRegistryEntry,
+  validateBookPlan,
+} from "../data/book-engine.js";
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+const first = createBookPlan({
+  title: "QA Volume One",
+  series: "Zaney QA Library",
+  volume: 1,
+  puzzleCount: 40,
+});
+
+assert(validateBookPlan(first).valid, "Volume one did not pass book validation.");
+assert(first.pages.pageCount >= 24, "The generated book is below KDP's 24-page minimum.");
+assert(first.pages.pageCount % 2 === 0, "The generated book does not have an even page count.");
+assert(new Set(first.puzzles.map(canonicalPuzzleSignature)).size === first.puzzles.length, "Volume one contains a repeated puzzle.");
+assert(new Set(first.puzzles.map((puzzle) => puzzle.typeKey)).size === Object.keys(BOOK_TYPES).length, "The mixed book does not include every enabled puzzle style.");
+
+let registry = upsertRegistryEntry([], registryEntryForPlan(first, "saved"));
+assert(registry[0].config.title === first.config.title, "The library entry did not preserve its editable configuration.");
+assert(registry[0].status === "saved", "The library entry has the wrong status.");
+const second = createBookPlan(
+  {
+    title: "QA Volume Two",
+    series: "Zaney QA Library",
+    volume: 2,
+    puzzleCount: 40,
+  },
+  registry,
+);
+
+const firstSignatures = new Set(first.puzzles.map(canonicalPuzzleSignature));
+assert(second.puzzles.every((puzzle) => !firstSignatures.has(canonicalPuzzleSignature(puzzle))), "A puzzle was repeated across volumes.");
+assert(second.repeatCheck.comparedAgainstPuzzles === first.puzzles.length, "The cross-book audit count is incorrect.");
+
+registry = upsertRegistryEntry(registry, registryEntryForPlan(second, "exported"));
+registry = upsertRegistryEntry(registry, registryEntryForPlan(second, "exported", registry.find((entry) => entry.bookKey === second.bookKey)));
+assert(registry.length === 2, "Re-exporting the same volume duplicated its registry entry.");
+assert(registry.find((entry) => entry.bookKey === second.bookKey).status === "exported", "The PDF export status was not saved.");
+
+for (const trim of Object.keys(TRIM_SIZES)) {
+  const plan = createBookPlan({
+    title: `Stress ${trim}`,
+    series: `Zaney QA ${trim}`,
+    volume: 1,
+    trim,
+    puzzleCount: 120,
+    types: ["twist"],
+  });
+  const validation = validateBookPlan(plan);
+  assert(validation.valid, `${trim} stress plan failed: ${validation.errors.join(" ")}`);
+  assert(plan.pages.margins.inside >= plan.pages.margins.minimumGutter, `${trim} gutter is too small.`);
+  assert(plan.pages.pageCount <= TRIM_SIZES[trim].maxPages.bw, `${trim} exceeds its page limit.`);
+  assert(plan.pages.trim.width === TRIM_SIZES[trim].width, `${trim} has the wrong page width.`);
+  assert(plan.pages.trim.height === TRIM_SIZES[trim].height, `${trim} has the wrong page height.`);
+}
+
+const manifest = manifestForPlan(second);
+assert(manifest.puzzles.length === second.puzzles.length, "The manifest is missing puzzles.");
+assert(manifest.puzzles.every((puzzle) => puzzle.fingerprint && puzzle.signature), "The manifest is missing no-repeat proof data.");
+assert(manifest.config.trim === second.config.trim, "The manifest is missing the editable book configuration.");
+const restored = registryEntryFromManifest(JSON.parse(JSON.stringify(manifest)));
+assert(restored.bookKey === second.bookKey, "The restored manifest has the wrong book identity.");
+assert(restored.signatures.length === second.puzzles.length, "The restored manifest is missing protected signatures.");
+
+let seriesRegistry = [];
+const seriesSignatures = new Set();
+const seriesVolumes = 12;
+const puzzlesPerVolume = 60;
+for (let volume = 1; volume <= seriesVolumes; volume += 1) {
+  const plan = createBookPlan({
+    title: `Zaney Twelve-Volume QA ${volume}`,
+    series: "Zaney Twelve-Volume QA",
+    volume,
+    puzzleCount: puzzlesPerVolume,
+  }, seriesRegistry);
+  assert(plan.repeatCheck.comparedAgainstPuzzles === (volume - 1) * puzzlesPerVolume, `Volume ${volume} checked the wrong number of earlier puzzles.`);
+  for (const puzzle of plan.puzzles) {
+    const signature = canonicalPuzzleSignature(puzzle);
+    assert(!seriesSignatures.has(signature), `Volume ${volume} repeated a puzzle from an earlier volume.`);
+    seriesSignatures.add(signature);
+  }
+  seriesRegistry = upsertRegistryEntry(seriesRegistry, registryEntryForPlan(plan, "saved"));
+}
+assert(seriesRegistry.length === seriesVolumes, "The 12-volume library did not preserve every volume.");
+assert(seriesSignatures.size === seriesVolumes * puzzlesPerVolume, "The 12-volume series contains duplicate puzzles.");
+
+console.log(
+  `OK: book engine validated ${seriesVolumes} no-repeat volumes (${seriesSignatures.size} puzzles), ${Object.keys(TRIM_SIZES).length} trim stress plans, and production manifests.`,
+);

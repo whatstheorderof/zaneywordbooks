@@ -1,0 +1,13 @@
+{
+  "name": "zaney-search",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node tools/check-game.mjs && node tools/check-books.mjs && node tools/check-deploy.mjs",
+    "check:game": "node tools/check-game.mjs",
+    "check:books": "node tools/check-books.mjs",
+    "check:deploy": "node tools/check-deploy.mjs"
+  },
+  "devDependencies": {}
+}

@@ -1,0 +1,392 @@
+import { THEMES, generatePuzzle, hashString, themeKeys, validatePuzzle } from "./search-engine.js";
+
+export const BOOK_ENGINE_VERSION = "1.1.0";
+
+export const BOOK_TYPES = {
+  daily: {
+    label: "Daily Classic",
+    shortLabel: "Classic",
+    mode: "daily",
+    size: 12,
+    wordCount: 8,
+    instruction: "Words may run in any straight direction, including backwards and diagonally.",
+  },
+  relax: {
+    label: "Relaxed Search",
+    shortLabel: "Relax",
+    mode: "relax",
+    size: 11,
+    wordCount: 7,
+    instruction: "A roomier grid and a shorter word list make this a gentler search.",
+  },
+  timed: {
+    label: "Timed Challenge",
+    shortLabel: "Timed",
+    mode: "timed",
+    size: 13,
+    wordCount: 9,
+    instruction: "For an extra challenge, set an eight-minute timer before you begin.",
+  },
+  twist: {
+    label: "Zaney Twist",
+    shortLabel: "Twist",
+    mode: "twist",
+    size: 12,
+    wordCount: 8,
+    instruction: "Some answers turn a corner. Follow adjacent letters when a word bends.",
+  },
+};
+
+export const TRIM_SIZES = {
+  "5x8": { label: "5 x 8 in", width: 5, height: 8, group: "Regular", layout: "compact", maxPages: { bw: 828, color: 828 } },
+  "5.06x7.81": { label: "5.06 x 7.81 in", width: 5.06, height: 7.81, group: "Regular", layout: "compact", maxPages: { bw: 828, color: 828 } },
+  "5.25x8": { label: "5.25 x 8 in", width: 5.25, height: 8, group: "Regular", layout: "compact", maxPages: { bw: 828, color: 828 } },
+  "5.5x8.5": { label: "5.5 x 8.5 in", width: 5.5, height: 8.5, group: "Regular", layout: "compact", maxPages: { bw: 828, color: 828 } },
+  "6x9": { label: "6 x 9 in", width: 6, height: 9, group: "Regular", layout: "portrait", maxPages: { bw: 828, color: 828 }, recommended: true },
+  "6.14x9.21": { label: "6.14 x 9.21 in", width: 6.14, height: 9.21, group: "Large", layout: "portrait", maxPages: { bw: 828, color: 828 } },
+  "6.69x9.61": { label: "6.69 x 9.61 in", width: 6.69, height: 9.61, group: "Large", layout: "portrait", maxPages: { bw: 828, color: 828 } },
+  "7x10": { label: "7 x 10 in", width: 7, height: 10, group: "Large", layout: "portrait", maxPages: { bw: 828, color: 828 } },
+  "7.44x9.69": { label: "7.44 x 9.69 in", width: 7.44, height: 9.69, group: "Large", layout: "medium", maxPages: { bw: 828, color: 828 } },
+  "7.5x9.25": { label: "7.5 x 9.25 in", width: 7.5, height: 9.25, group: "Large", layout: "medium", maxPages: { bw: 828, color: 828 } },
+  "8x10": { label: "8 x 10 in", width: 8, height: 10, group: "Large", layout: "portrait", maxPages: { bw: 828, color: 828 }, recommended: true },
+  "8.25x6": { label: "8.25 x 6 in (landscape)", width: 8.25, height: 6, group: "Large", layout: "landscape", maxPages: { bw: 800, color: 800 } },
+  "8.25x8.25": { label: "8.25 x 8.25 in (square)", width: 8.25, height: 8.25, group: "Large", layout: "square", maxPages: { bw: 800, color: 800 } },
+  "8.5x8.5": { label: "8.5 x 8.5 in (square)", width: 8.5, height: 8.5, group: "Large", layout: "square", maxPages: { bw: 590, color: 590 } },
+  "8.5x11": { label: "8.5 x 11 in", width: 8.5, height: 11, group: "Large", layout: "portrait", maxPages: { bw: 590, color: 590 }, recommended: true },
+  "8.27x11.69": { label: "8.27 x 11.69 in (A4)", width: 8.27, height: 11.69, group: "Large", layout: "portrait", maxPages: { bw: 780, color: 590 } },
+};
+
+export const BRAND_STYLES = {
+  original: {
+    label: "Zaney Original",
+    ink: "#17314b",
+    accent: "#087e8b",
+    highlight: "#f4c351",
+    soft: "#e8f3ef",
+  },
+  coast: {
+    label: "Coastal Explorer",
+    ink: "#16324f",
+    accent: "#007f8b",
+    highlight: "#f2ad4a",
+    soft: "#e3f4f4",
+  },
+  garden: {
+    label: "Garden Club",
+    ink: "#25362a",
+    accent: "#557c45",
+    highlight: "#d2a744",
+    soft: "#edf3e8",
+  },
+  midnight: {
+    label: "Midnight Edition",
+    ink: "#20233b",
+    accent: "#6a579a",
+    highlight: "#dda94e",
+    soft: "#eeebf5",
+  },
+};
+
+export const DEFAULT_BOOK_CONFIG = {
+  title: "The Big Zaney Search Book",
+  subtitle: "A playful collection of word-search adventures",
+  series: "Zaney Word Puzzle Library",
+  volume: 1,
+  author: "Zaney Word",
+  imprint: "Zaney Word Studio",
+  brand: "original",
+  ink: "bw",
+  trim: "8.5x11",
+  puzzleCount: 60,
+  types: Object.keys(BOOK_TYPES),
+  themes: themeKeys(),
+};
+
+export function slugify(value) {
+  return String(value || "zaney-word-book")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 72) || "zaney-word-book";
+}
+
+export function normalizeBookConfig(input = {}) {
+  const config = { ...DEFAULT_BOOK_CONFIG, ...input };
+  const types = [...new Set((config.types || []).filter((key) => BOOK_TYPES[key]))];
+  const themes = [...new Set((config.themes || []).filter((key) => THEMES[key]))];
+  const puzzleCount = Math.max(20, Math.min(120, Math.round(Number(config.puzzleCount) || 60)));
+  const volume = Math.max(1, Math.min(999, Math.round(Number(config.volume) || 1)));
+
+  return {
+    ...config,
+    title: String(config.title || DEFAULT_BOOK_CONFIG.title).trim().slice(0, 100),
+    subtitle: String(config.subtitle || DEFAULT_BOOK_CONFIG.subtitle).trim().slice(0, 140),
+    series: String(config.series || DEFAULT_BOOK_CONFIG.series).trim().slice(0, 100),
+    author: String(config.author || DEFAULT_BOOK_CONFIG.author).trim().slice(0, 80),
+    imprint: String(config.imprint || DEFAULT_BOOK_CONFIG.imprint).trim().slice(0, 80),
+    volume,
+    puzzleCount,
+    types: types.length ? types : [...DEFAULT_BOOK_CONFIG.types],
+    themes: themes.length ? themes : [...DEFAULT_BOOK_CONFIG.themes],
+    brand: BRAND_STYLES[config.brand] ? config.brand : DEFAULT_BOOK_CONFIG.brand,
+    ink: config.ink === "color" ? "color" : "bw",
+    trim: TRIM_SIZES[config.trim] ? config.trim : DEFAULT_BOOK_CONFIG.trim,
+  };
+}
+
+export function bookKeyFor(config) {
+  return `${slugify(config.series)}-volume-${String(config.volume).padStart(2, "0")}`;
+}
+
+export function canonicalPuzzleSignature(puzzle) {
+  const words = puzzle.words.map((entry) => entry.word).sort().join(",");
+  const bonus = puzzle.bonus?.word || "";
+  return `${puzzle.size}|${puzzle.grid.map((row) => row.join("")).join("/")}|${words}|${bonus}`;
+}
+
+export function puzzleFingerprint(puzzle) {
+  const signature = canonicalPuzzleSignature(puzzle);
+  const forward = hashString(signature).toString(16).padStart(8, "0");
+  const backward = hashString([...signature].reverse().join("")).toString(16).padStart(8, "0");
+  return `${forward}-${backward}`;
+}
+
+function excludedSignatures(registry, currentBookKey) {
+  return new Set(
+    (registry || [])
+      .filter((entry) => entry?.bookKey !== currentBookKey)
+      .flatMap((entry) => entry?.signatures || []),
+  );
+}
+
+function pagePlanFor(config) {
+  const trim = TRIM_SIZES[config.trim];
+  const solutionsPerPage = trim.layout === "landscape" ? 2 : trim.width >= 8 ? 4 : 2;
+  const frontMatterPages = 4;
+  const beforeSolutions = frontMatterPages + config.puzzleCount;
+  const sectionSpacerPages = beforeSolutions % 2 === 0 ? 0 : 1;
+  const solutionDividerPages = 1;
+  const solutionPages = Math.ceil(config.puzzleCount / solutionsPerPage);
+  const rawPageCount = beforeSolutions + sectionSpacerPages + solutionDividerPages + solutionPages;
+  const minimumPaddingPages = Math.max(0, 24 - rawPageCount);
+  const evenPaddingPages = (rawPageCount + minimumPaddingPages) % 2;
+  const pageCount = rawPageCount + minimumPaddingPages + evenPaddingPages;
+  const minimumGutter = pageCount <= 150 ? 0.375 : pageCount <= 300 ? 0.5 : pageCount <= 500 ? 0.625 : 0.75;
+
+  return {
+    frontMatterPages,
+    sectionSpacerPages,
+    solutionDividerPages,
+    solutionPages,
+    solutionsPerPage,
+    paddingPages: minimumPaddingPages + evenPaddingPages,
+    pageCount,
+    margins: {
+      inside: minimumGutter + 0.125,
+      outside: 0.45,
+      top: 0.58,
+      bottom: 0.58,
+      minimumGutter,
+    },
+    trim,
+    maxPages: trim.maxPages[config.ink],
+  };
+}
+
+function selectionAt(items, bookKey, category, index) {
+  const offset = hashString(`${bookKey}:${category}`) % items.length;
+  return items[(offset + index) % items.length];
+}
+
+export function createBookPlan(input = {}, registry = []) {
+  const config = normalizeBookConfig(input);
+  const bookKey = bookKeyFor(config);
+  const excluded = excludedSignatures(registry, bookKey);
+  const current = new Set();
+  const puzzles = [];
+
+  for (let index = 0; index < config.puzzleCount; index += 1) {
+    const typeKey = selectionAt(config.types, bookKey, "type", index);
+    const themeKey = selectionAt(config.themes, bookKey, "theme", index);
+    const type = BOOK_TYPES[typeKey];
+    let accepted = null;
+
+    for (let attempt = 0; attempt < 500; attempt += 1) {
+      const seed = `${bookKey}-${typeKey}-${themeKey}-${String(index + 1).padStart(3, "0")}-${attempt}`;
+      const puzzle = generatePuzzle({
+        id: `${bookKey}-puzzle-${String(index + 1).padStart(3, "0")}`,
+        mode: type.mode,
+        seed,
+        theme: themeKey,
+        size: type.size,
+        wordCount: type.wordCount,
+      });
+      const signature = canonicalPuzzleSignature(puzzle);
+      if (!excluded.has(signature) && !current.has(signature)) {
+        accepted = {
+          ...puzzle,
+          number: index + 1,
+          typeKey,
+          typeLabel: type.label,
+          typeInstruction: type.instruction,
+          fingerprint: puzzleFingerprint(puzzle),
+          signature,
+        };
+        current.add(signature);
+        break;
+      }
+    }
+
+    if (!accepted) {
+      throw new Error(`The no-repeat guard could not allocate puzzle ${index + 1}. Change the series or volume and try again.`);
+    }
+    puzzles.push(accepted);
+  }
+
+  const pages = pagePlanFor(config);
+  const plan = {
+    engineVersion: BOOK_ENGINE_VERSION,
+    bookKey,
+    createdAt: new Date().toISOString(),
+    config,
+    brand: BRAND_STYLES[config.brand],
+    pages,
+    puzzles,
+    repeatCheck: {
+      comparedAgainstBooks: (registry || []).filter((entry) => entry?.bookKey !== bookKey).length,
+      comparedAgainstPuzzles: excluded.size,
+      duplicates: 0,
+      status: "clear",
+    },
+  };
+
+  const validation = validateBookPlan(plan);
+  if (!validation.valid) throw new Error(validation.errors.join(" "));
+  return plan;
+}
+
+export function validateBookPlan(plan) {
+  const errors = [];
+  const signatures = new Set();
+  const trim = TRIM_SIZES[plan?.config?.trim];
+
+  if (!plan?.puzzles?.length) errors.push("The book has no puzzles.");
+  for (const puzzle of plan?.puzzles || []) {
+    if (!validatePuzzle(puzzle)) errors.push(`Puzzle ${puzzle.number || "?"} is not finishable.`);
+    const signature = canonicalPuzzleSignature(puzzle);
+    if (signatures.has(signature)) errors.push(`Puzzle ${puzzle.number || "?"} repeats another puzzle in this book.`);
+    signatures.add(signature);
+  }
+  if ((plan?.pages?.pageCount || 0) < 24) errors.push("The interior must contain at least 24 pages.");
+  if ((plan?.pages?.pageCount || 0) % 2 !== 0) errors.push("The interior page count must be even.");
+  const maximumPages = trim?.maxPages?.[plan?.config?.ink || "bw"];
+  if (maximumPages && plan.pages.pageCount > maximumPages) errors.push(`The page count exceeds the ${trim.label} paperback limit.`);
+  if ((plan?.pages?.margins?.inside || 0) < (plan?.pages?.margins?.minimumGutter || 0)) {
+    errors.push("The inside margin is below the KDP minimum.");
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+export function manifestForPlan(plan) {
+  return {
+    kind: "zaney-word-print-book",
+    engineVersion: plan.engineVersion,
+    bookKey: plan.bookKey,
+    createdAt: plan.createdAt,
+    title: plan.config.title,
+    subtitle: plan.config.subtitle,
+    series: plan.config.series,
+    volume: plan.config.volume,
+    author: plan.config.author,
+    imprint: plan.config.imprint,
+    trim: plan.config.trim,
+    ink: plan.config.ink,
+    pageCount: plan.pages.pageCount,
+    puzzleCount: plan.puzzles.length,
+    repeatCheck: plan.repeatCheck,
+    config: plan.config,
+    puzzles: plan.puzzles.map((puzzle) => ({
+      number: puzzle.number,
+      id: puzzle.id,
+      seed: puzzle.seed,
+      mode: puzzle.mode,
+      type: puzzle.typeKey,
+      theme: puzzle.themeKey,
+      size: puzzle.size,
+      fingerprint: puzzle.fingerprint,
+      signature: puzzle.signature,
+      words: puzzle.words.map((entry) => entry.word),
+      bonus: puzzle.bonus?.word || null,
+    })),
+  };
+}
+
+export function registryEntryForPlan(plan, status = "saved", existing = null) {
+  const now = new Date().toISOString();
+  return {
+    bookKey: plan.bookKey,
+    title: plan.config.title,
+    series: plan.config.series,
+    volume: plan.config.volume,
+    status,
+    createdAt: existing?.createdAt || plan.createdAt,
+    updatedAt: now,
+    exportedAt: status === "exported" ? now : existing?.exportedAt || null,
+    engineVersion: plan.engineVersion,
+    config: plan.config,
+    trim: plan.config.trim,
+    ink: plan.config.ink,
+    pageCount: plan.pages.pageCount,
+    puzzleCount: plan.puzzles.length,
+    fingerprints: plan.puzzles.map((puzzle) => puzzle.fingerprint),
+    signatures: plan.puzzles.map((puzzle) => puzzle.signature),
+  };
+}
+
+export function registryEntryFromManifest(manifest) {
+  if (manifest?.kind !== "zaney-word-print-book" || !manifest.bookKey || !Array.isArray(manifest.puzzles)) {
+    throw new Error("This file is not a Zaney Word production manifest.");
+  }
+  const signatures = manifest.puzzles.map((puzzle) => puzzle?.signature).filter(Boolean);
+  if (!signatures.length || signatures.length !== manifest.puzzles.length) {
+    throw new Error("This manifest does not contain a complete no-repeat signature set.");
+  }
+  return {
+    bookKey: String(manifest.bookKey),
+    title: String(manifest.title || "Imported Zaney Word book"),
+    series: String(manifest.series || "Zaney Word series"),
+    volume: Math.max(1, Number(manifest.volume) || 1),
+    status: "imported",
+    createdAt: String(manifest.createdAt || new Date().toISOString()),
+    updatedAt: new Date().toISOString(),
+    exportedAt: String(manifest.createdAt || new Date().toISOString()),
+    engineVersion: String(manifest.engineVersion || "unknown"),
+    config: normalizeBookConfig(manifest.config || {
+      title: manifest.title,
+      subtitle: manifest.subtitle,
+      series: manifest.series,
+      volume: manifest.volume,
+      author: manifest.author,
+      imprint: manifest.imprint,
+      trim: manifest.trim,
+      ink: manifest.ink,
+      puzzleCount: manifest.puzzleCount || signatures.length,
+      types: [...new Set(manifest.puzzles.map((puzzle) => puzzle?.type).filter((key) => BOOK_TYPES[key]))],
+      themes: [...new Set(manifest.puzzles.map((puzzle) => puzzle?.theme).filter((key) => THEMES[key]))],
+    }),
+    trim: manifest.trim,
+    ink: manifest.ink,
+    pageCount: Number(manifest.pageCount) || null,
+    puzzleCount: Number(manifest.puzzleCount) || signatures.length,
+    fingerprints: manifest.puzzles.map((puzzle) => puzzle?.fingerprint).filter(Boolean),
+    signatures,
+  };
+}
+
+export function upsertRegistryEntry(registry, entry) {
+  return [...(registry || []).filter((item) => item?.bookKey !== entry.bookKey), entry].sort((a, b) =>
+    `${a.series}:${a.volume}`.localeCompare(`${b.series}:${b.volume}`),
+  );
+}

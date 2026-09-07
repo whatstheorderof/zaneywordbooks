@@ -1,0 +1,78 @@
+# Zaney Search
+
+Zaney Search is a static, Vercel-ready word-search game.
+
+## What is included
+
+- Daily word-search puzzle
+- Relax, Timed, and Zaney Twist modes
+- 5,600 generated puzzle slots across illustrated themes
+- Validation tooling that checks every advertised puzzle is finishable
+- Hidden bonus word in every puzzle
+- Shareable results through the native share sheet or clipboard fallback
+- Local daily streak and play stats
+- Unlock illustration after every completed puzzle
+- Generator page at `#generator` for creating and validating custom puzzles
+- Book Studio at `#book-exporter` for assembling print-ready paperback interiors and managing a created-book library
+- A quiet ad placement ready for Google AdSense wiring once an AdSense account and publisher id exist
+
+## Local use
+
+Open `index.html` directly, or serve the folder:
+
+```bash
+python3 -m http.server 4173
+```
+
+## Validation
+
+Run the checker before shipping:
+
+```bash
+npm run check
+```
+
+The checker generates every built-in puzzle slot and verifies that every target word and bonus word has a valid path in the final grid.
+
+It also stress-tests the book engine at every supported trim size, confirms even and minimum page counts, validates mirrored gutter margins, and checks that puzzle signatures do not repeat across volumes.
+
+## Generator
+
+Open `#generator`, enter at least six words, optionally add a bonus word, and create a custom puzzle. The generator validates the puzzle before producing JSON or a shareable link.
+
+## Book Studio
+
+Open `#book-exporter` to create a paperback interior using the same puzzle and solution engine as the game.
+
+- Set the title, series, volume, author, imprint, brand, trim size, and ink choice.
+- Save books into the library, reopen them for editing, or duplicate a volume to start the next all-new installment.
+- Include any mix of Daily Classic, Relaxed Search, Timed Challenge, and Zaney Twist puzzles.
+- Include any combination of the app's themes.
+- Generate 20 to 120 puzzles per volume.
+- Choose from all 16 standard no-bleed KDP paperback presets, from 5 x 8 in through A4, including portrait, square, and landscape formats.
+- Preview title, copyright, instructions, puzzle, solution, and notes pages at their physical trim dimensions.
+- Export through the system print dialog using **Save as PDF**, 100% scale, no browser headers or footers, and the page size supplied by the app.
+- Download the JSON production manifest and keep it with the source files for each volume.
+- Re-import manifests to restore the no-repeat history on another browser or machine.
+
+The browser stores the created-book library and exact puzzle-signature registry when a book is saved, exported, or backed up as a manifest. A different volume in the same series is checked against every registered grid. Re-saving the same series and volume replaces its registry entry instead of consuming the puzzles twice. Keep the manifest files as a portable audit trail and backup of every book's configuration, seeds, and signatures.
+
+On a Vercel deployment, this library belongs to the current browser and domain; it does not automatically sync between computers. Download each manifest to move or restore a book on another device. A shared cloud library can be added later without changing the book-engine or manifest format.
+
+The exported file is the **interior manuscript**, not a wraparound cover. Build the cover after the final page count is known by using Amazon KDP's cover calculator/template, because spine width depends on page count and paper choice.
+
+The built-in layouts are no-bleed paperback interiors and exceed KDP's minimum outside and gutter margins. They also enforce KDP's 24-page minimum and even pagination. Always run the final PDF through KDP Print Previewer before publishing.
+
+## Deploying to Vercel
+
+This project is intentionally static: there is no build step, server runtime, or paid database dependency. Push the folder to GitHub, import the repository in Vercel, keep the project root at this folder, and leave the framework preset as **Other**. Vercel serves `index.html` directly; the game, generator, and Book Studio use hash routes, so no rewrite is needed.
+
+Before publishing, run:
+
+```bash
+npm run check
+```
+
+The included `vercel.json` enables clean URLs and adds conservative browser security headers. Use a preview deployment first, test `/#book-exporter`, and then promote that same deployment to production.
+
+For Google Ads, add the AdSense script and publisher id after account approval. The app already reserves a non-invasive ad slot.
