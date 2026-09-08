@@ -663,6 +663,7 @@ function renderBookPage(plan, pageNumber, content, options = {}) {
   const pageNumberHtml = options.showNumber === false ? "" : `<div class="book-folio">${pageNumber}</div>`;
   return `
     <article class="${classes}" data-book-page="${pageNumber}">
+      <span class="book-edge-accent" aria-hidden="true"></span>
       ${runningHead}
       ${content}
       ${pageNumberHtml}
@@ -680,6 +681,7 @@ function renderTitlePage(plan) {
       <div class="book-title-rule"><i></i><i></i><i></i></div>
       <div class="book-author">Created by ${escapeHtml(plan.config.author)}</div>
       <small>${escapeHtml(plan.config.imprint)}</small>
+      <div class="book-edition-mark">Original puzzle collection · ${plan.puzzles.length} games</div>
     </div>
   `;
 }
@@ -785,7 +787,7 @@ function renderPuzzlePage(plan, puzzle) {
   return `
     <div class="print-puzzle">
       <header class="print-puzzle-head">
-        <div><span>Puzzle ${puzzle.number}</span><h2>${escapeHtml(puzzle.themeLabel)} Search</h2></div>
+        <div><span>Puzzle ${String(puzzle.number).padStart(2, "0")}</span><h2>${escapeHtml(puzzle.themeLabel)} Search</h2></div>
         <strong>${escapeHtml(puzzle.typeLabel)}</strong>
       </header>
       <p class="print-instruction">${escapeHtml(puzzle.typeInstruction)}</p>
@@ -816,10 +818,10 @@ function renderSolutionTile(puzzle) {
 function renderBookPages(plan) {
   const pages = [];
   let pageNumber = 1;
-  pages.push(renderBookPage(plan, pageNumber++, renderTitlePage(plan), { className: "front-page", runningHead: false, showNumber: false }));
-  pages.push(renderBookPage(plan, pageNumber++, renderLegalPage(plan), { className: "front-page", runningHead: false, showNumber: false }));
-  pages.push(renderBookPage(plan, pageNumber++, renderHowToPage(plan), { className: "front-page" }));
-  pages.push(renderBookPage(plan, pageNumber++, renderCollectionPage(plan), { className: "front-page" }));
+  pages.push(renderBookPage(plan, pageNumber++, renderTitlePage(plan), { className: "front-page title-book-page", runningHead: false, showNumber: false }));
+  pages.push(renderBookPage(plan, pageNumber++, renderLegalPage(plan), { className: "front-page legal-book-page", runningHead: false, showNumber: false }));
+  pages.push(renderBookPage(plan, pageNumber++, renderHowToPage(plan), { className: "front-page howto-book-page" }));
+  pages.push(renderBookPage(plan, pageNumber++, renderCollectionPage(plan), { className: "front-page collection-book-page" }));
 
   for (const puzzle of plan.puzzles) {
     pages.push(renderBookPage(plan, pageNumber++, renderPuzzlePage(plan, puzzle), { className: "puzzle-page" }));
@@ -870,7 +872,7 @@ function updateBookPageStyle(plan) {
     node.id = "book-page-size";
     document.head.append(node);
   }
-  node.textContent = `@page { size: ${plan.pages.trim.width}in ${plan.pages.trim.height}in; margin: 0; }`;
+  node.textContent = `@page { size: ${plan.pages.paper.width}in ${plan.pages.paper.height}in; margin: 0; }`;
 }
 
 function configForLibraryEntry(entry) {
@@ -931,7 +933,7 @@ function renderBookLibrary() {
                 <div class="library-book-copy">
                   <span>${escapeHtml(entry.series)} · Volume ${entry.volume}</span>
                   <strong>${escapeHtml(entry.title)}</strong>
-                  <small>${trim?.label || "KDP trim"} · ${entry.puzzleCount || entry.signatures?.length || 0} puzzles · ${entry.pageCount || "–"} pages</small>
+                  <small>${trim?.label || "KDP trim"} · ${entry.config?.bleed === "full" || entry.bleed === "full" ? "Bleed" : "No bleed"} · ${entry.puzzleCount || entry.signatures?.length || 0} puzzles · ${entry.pageCount || "–"} pages</small>
                 </div>
                 <div class="library-book-actions">
                   <span class="library-status ${escapeHtml(entry.status || "saved")}">${bookStatusLabel(entry)}</span>
@@ -961,8 +963,8 @@ function renderBookStudio() {
   const config = bookPlan.config;
   const registeredPuzzleCount = bookRegistry.reduce((sum, entry) => sum + (entry.signatures?.length || 0), 0);
   const style = [
-    `--book-width:${bookPlan.pages.trim.width}in`,
-    `--book-height:${bookPlan.pages.trim.height}in`,
+    `--book-width:${bookPlan.pages.paper.width}in`,
+    `--book-height:${bookPlan.pages.paper.height}in`,
     `--book-inside:${bookPlan.pages.margins.inside}in`,
     `--book-outside:${bookPlan.pages.margins.outside}in`,
     `--book-top:${bookPlan.pages.margins.top}in`,
@@ -998,12 +1000,13 @@ function renderBookStudio() {
 
             <fieldset>
               <legend>Print format</legend>
-              <div class="book-form-row thirds">
+              <div class="book-form-row print-fields">
                 <label><span>Amazon KDP trim size</span><select name="trim">${renderTrimOptions(config.trim)}</select></label>
+                <label><span>Page edges</span><select name="bleed"><option value="none" ${config.bleed === "none" ? "selected" : ""}>No bleed</option><option value="full" ${config.bleed === "full" ? "selected" : ""}>Full bleed</option></select></label>
                 <label><span>Interior ink</span><select name="ink"><option value="bw" ${config.ink === "bw" ? "selected" : ""}>Black & white</option><option value="color" ${config.ink === "color" ? "selected" : ""}>Premium color</option></select></label>
                 <label><span>Puzzles</span><input name="puzzleCount" type="number" min="20" max="120" step="10" value="${config.puzzleCount}" /></label>
               </div>
-              <p class="trim-guidance"><strong>${bookPlan.pages.trim.group} trim</strong><span>${bookPlan.pages.trim.width} × ${bookPlan.pages.trim.height} in · no bleed · up to ${bookPlan.pages.maxPages} pages for this ink choice</span></p>
+              <p class="trim-guidance"><strong>${bookPlan.pages.trim.group} trim · ${config.bleed === "full" ? "Full bleed" : "No bleed"}</strong><span>Finished book ${bookPlan.pages.trim.width} × ${bookPlan.pages.trim.height} in · PDF ${bookPlan.pages.paper.width} × ${bookPlan.pages.paper.height} in · up to ${bookPlan.pages.maxPages} pages</span></p>
               <label><span>Brand style</span><select name="brand">${Object.entries(BRAND_STYLES).map(([key, brand]) => `<option value="${key}" ${config.brand === key ? "selected" : ""}>${brand.label}</option>`).join("")}</select></label>
             </fieldset>
 
@@ -1036,12 +1039,12 @@ function renderBookStudio() {
             <button type="button" data-action="download-manifest">Download production manifest</button>
             <label class="manifest-import"><span>Restore no-repeat history</span><input type="file" accept="application/json,.json" data-action="import-manifest" /></label>
           </div>
-          <div class="print-help"><strong>PDF handoff</strong><span>The export opens the system print dialog. Choose “Save as PDF”, use 100% scale, keep headers and footers off, and retain the exact page size.</span></div>
+          <div class="print-help"><strong>PDF handoff</strong><span>The export opens the system print dialog. Choose “Save as PDF”, use 100% scale, keep headers and footers off, and retain the exact page size.${config.bleed === "full" ? " Select Bleed in KDP's Paperback Content settings." : " Select No bleed in KDP's Paperback Content settings."}</span></div>
         </aside>
 
         <section class="book-preview-frame" aria-label="Book interior preview">
-          <div class="preview-toolbar"><div><span>Live interior proof</span><strong>${escapeHtml(config.title)}</strong></div><div><span>${bookPlan.pages.trim.label}</span><span>${bookPlan.pages.pageCount} pages</span><span>${config.ink === "color" ? "Premium color" : "B&W"}</span></div></div>
-          <div class="book-pages layout-${bookPlan.pages.trim.layout}" style="${style}">${renderBookPages(bookPlan)}</div>
+          <div class="preview-toolbar"><div><span>Live interior proof</span><strong>${escapeHtml(config.title)}</strong></div><div><span>${bookPlan.pages.trim.label}</span><span>${config.bleed === "full" ? "Full bleed" : "No bleed"}</span><span>${bookPlan.pages.pageCount} pages</span><span>${config.ink === "color" ? "Premium color" : "B&W"}</span></div></div>
+          <div class="book-pages layout-${bookPlan.pages.trim.layout} bleed-${config.bleed}" style="${style}">${renderBookPages(bookPlan)}</div>
         </section>
       </main>
     </div>
@@ -1249,6 +1252,7 @@ function bookConfigFromForm(formNode) {
     author: form.get("author"),
     imprint: form.get("imprint"),
     trim: form.get("trim"),
+    bleed: form.get("bleed"),
     ink: form.get("ink"),
     brand: form.get("brand"),
     puzzleCount: form.get("puzzleCount"),

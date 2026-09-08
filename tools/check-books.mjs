@@ -50,26 +50,34 @@ assert(registry.length === 2, "Re-exporting the same volume duplicated its regis
 assert(registry.find((entry) => entry.bookKey === second.bookKey).status === "exported", "The PDF export status was not saved.");
 
 for (const trim of Object.keys(TRIM_SIZES)) {
-  const plan = createBookPlan({
-    title: `Stress ${trim}`,
-    series: `Zaney QA ${trim}`,
-    volume: 1,
-    trim,
-    puzzleCount: 120,
-    types: ["twist"],
-  });
-  const validation = validateBookPlan(plan);
-  assert(validation.valid, `${trim} stress plan failed: ${validation.errors.join(" ")}`);
-  assert(plan.pages.margins.inside >= plan.pages.margins.minimumGutter, `${trim} gutter is too small.`);
-  assert(plan.pages.pageCount <= TRIM_SIZES[trim].maxPages.bw, `${trim} exceeds its page limit.`);
-  assert(plan.pages.trim.width === TRIM_SIZES[trim].width, `${trim} has the wrong page width.`);
-  assert(plan.pages.trim.height === TRIM_SIZES[trim].height, `${trim} has the wrong page height.`);
+  for (const bleed of ["none", "full"]) {
+    const plan = createBookPlan({
+      title: `Stress ${trim} ${bleed}`,
+      series: `Zaney QA ${trim} ${bleed}`,
+      volume: 1,
+      trim,
+      bleed,
+      puzzleCount: 120,
+      types: ["twist"],
+    });
+    const validation = validateBookPlan(plan);
+    assert(validation.valid, `${trim} ${bleed} stress plan failed: ${validation.errors.join(" ")}`);
+    assert(plan.pages.margins.inside >= plan.pages.margins.minimumGutter, `${trim} ${bleed} gutter is too small.`);
+    assert(plan.pages.margins.outside >= plan.pages.margins.minimumOutside, `${trim} ${bleed} outside margin is too small.`);
+    assert(plan.pages.pageCount <= TRIM_SIZES[trim].maxPages.bw, `${trim} ${bleed} exceeds its page limit.`);
+    assert(plan.pages.trim.width === TRIM_SIZES[trim].width, `${trim} has the wrong trim width.`);
+    assert(plan.pages.trim.height === TRIM_SIZES[trim].height, `${trim} has the wrong trim height.`);
+    assert(plan.pages.paper.width === Number((TRIM_SIZES[trim].width + (bleed === "full" ? 0.125 : 0)).toFixed(3)), `${trim} ${bleed} has the wrong PDF width.`);
+    assert(plan.pages.paper.height === Number((TRIM_SIZES[trim].height + (bleed === "full" ? 0.25 : 0)).toFixed(3)), `${trim} ${bleed} has the wrong PDF height.`);
+  }
 }
 
 const manifest = manifestForPlan(second);
 assert(manifest.puzzles.length === second.puzzles.length, "The manifest is missing puzzles.");
 assert(manifest.puzzles.every((puzzle) => puzzle.fingerprint && puzzle.signature), "The manifest is missing no-repeat proof data.");
 assert(manifest.config.trim === second.config.trim, "The manifest is missing the editable book configuration.");
+assert(manifest.bleed === "none", "The manifest is missing the bleed setting.");
+assert(manifest.paper.width === second.pages.paper.width, "The manifest is missing the production PDF dimensions.");
 const restored = registryEntryFromManifest(JSON.parse(JSON.stringify(manifest)));
 assert(restored.bookKey === second.bookKey, "The restored manifest has the wrong book identity.");
 assert(restored.signatures.length === second.puzzles.length, "The restored manifest is missing protected signatures.");
@@ -97,5 +105,5 @@ assert(seriesRegistry.length === seriesVolumes, "The 12-volume library did not p
 assert(seriesSignatures.size === seriesVolumes * puzzlesPerVolume, "The 12-volume series contains duplicate puzzles.");
 
 console.log(
-  `OK: book engine validated ${seriesVolumes} no-repeat volumes (${seriesSignatures.size} puzzles), ${Object.keys(TRIM_SIZES).length} trim stress plans, and production manifests.`,
+  `OK: book engine validated ${seriesVolumes} no-repeat volumes (${seriesSignatures.size} puzzles), ${Object.keys(TRIM_SIZES).length} trims in bleed and no-bleed modes, and production manifests.`,
 );

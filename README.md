@@ -43,12 +43,13 @@ Open `#generator`, enter at least six words, optionally add a bonus word, and cr
 
 Open the site root—or `#book-exporter`—to create a paperback interior using the Zaney Word puzzle and solution engine.
 
-- Set the title, series, volume, author, imprint, brand, trim size, and ink choice.
+- Set the title, series, volume, author, imprint, brand, trim size, bleed mode, and ink choice.
 - Save books into the library, reopen them for editing, or duplicate a volume to start the next all-new installment.
 - Include any mix of Daily Classic, Relaxed Search, Timed Challenge, and Zaney Twist puzzles.
 - Include any combination of the app's themes.
 - Generate 20 to 120 puzzles per volume.
-- Choose from all 16 standard no-bleed KDP paperback presets, from 5 x 8 in through A4, including portrait, square, and landscape formats.
+- Choose from all 16 standard KDP paperback trim presets, from 5 x 8 in through A4, including portrait, square, and landscape formats.
+- Export either no-bleed pages at the finished trim size or full-bleed pages with KDP's required 0.125 in outside extension and 0.125 in top and bottom extensions.
 - Preview title, copyright, instructions, puzzle, solution, and notes pages at their physical trim dimensions.
 - Export through the system print dialog using **Save as PDF**, 100% scale, no browser headers or footers, and the page size supplied by the app.
 - Download the JSON production manifest and keep it with the source files for each volume.
@@ -60,7 +61,7 @@ On a Vercel deployment, this library belongs to the current browser and domain; 
 
 The exported file is the **interior manuscript**, not a wraparound cover. Build the cover after the final page count is known by using Amazon KDP's cover calculator/template, because spine width depends on page count and paper choice.
 
-The built-in layouts are no-bleed paperback interiors and exceed KDP's minimum outside and gutter margins. They also enforce KDP's 24-page minimum and even pagination. Always run the final PDF through KDP Print Previewer before publishing.
+The built-in layouts support both no-bleed and full-bleed paperback interiors and exceed KDP's minimum outside and gutter margins. They also enforce KDP's 24-page minimum and even pagination. Select the matching bleed choice in KDP's Paperback Content settings, and always run the final PDF through KDP Print Previewer before publishing.
 
 ## Deploying to Vercel
 

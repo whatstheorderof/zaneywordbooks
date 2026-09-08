@@ -1,6 +1,6 @@
 import { THEMES, generatePuzzle, hashString, themeKeys, validatePuzzle } from "./search-engine.js";
 
-export const BOOK_ENGINE_VERSION = "1.1.0";
+export const BOOK_ENGINE_VERSION = "1.2.0";
 
 export const BOOK_TYPES = {
   daily: {
@@ -96,6 +96,7 @@ export const DEFAULT_BOOK_CONFIG = {
   imprint: "Zaney Word Studio",
   brand: "original",
   ink: "bw",
+  bleed: "none",
   trim: "8.5x11",
   puzzleCount: 60,
   types: Object.keys(BOOK_TYPES),
@@ -131,6 +132,7 @@ export function normalizeBookConfig(input = {}) {
     themes: themes.length ? themes : [...DEFAULT_BOOK_CONFIG.themes],
     brand: BRAND_STYLES[config.brand] ? config.brand : DEFAULT_BOOK_CONFIG.brand,
     ink: config.ink === "color" ? "color" : "bw",
+    bleed: config.bleed === "full" ? "full" : "none",
     trim: TRIM_SIZES[config.trim] ? config.trim : DEFAULT_BOOK_CONFIG.trim,
   };
 }
@@ -162,6 +164,7 @@ function excludedSignatures(registry, currentBookKey) {
 
 function pagePlanFor(config) {
   const trim = TRIM_SIZES[config.trim];
+  const hasBleed = config.bleed === "full";
   const solutionsPerPage = trim.layout === "landscape" ? 2 : trim.width >= 8 ? 4 : 2;
   const frontMatterPages = 4;
   const beforeSolutions = frontMatterPages + config.puzzleCount;
@@ -173,6 +176,13 @@ function pagePlanFor(config) {
   const evenPaddingPages = (rawPageCount + minimumPaddingPages) % 2;
   const pageCount = rawPageCount + minimumPaddingPages + evenPaddingPages;
   const minimumGutter = pageCount <= 150 ? 0.375 : pageCount <= 300 ? 0.5 : pageCount <= 500 ? 0.625 : 0.75;
+  const bleed = hasBleed
+    ? { enabled: true, top: 0.125, bottom: 0.125, outside: 0.125, inside: 0 }
+    : { enabled: false, top: 0, bottom: 0, outside: 0, inside: 0 };
+  const paper = {
+    width: Number((trim.width + bleed.outside).toFixed(3)),
+    height: Number((trim.height + bleed.top + bleed.bottom).toFixed(3)),
+  };
 
   return {
     frontMatterPages,
@@ -184,12 +194,15 @@ function pagePlanFor(config) {
     pageCount,
     margins: {
       inside: minimumGutter + 0.125,
-      outside: 0.45,
-      top: 0.58,
-      bottom: 0.58,
+      outside: 0.45 + bleed.outside,
+      top: 0.58 + bleed.top,
+      bottom: 0.58 + bleed.bottom,
       minimumGutter,
+      minimumOutside: hasBleed ? 0.375 : 0.25,
     },
     trim,
+    bleed,
+    paper,
     maxPages: trim.maxPages[config.ink],
   };
 }
@@ -285,6 +298,14 @@ export function validateBookPlan(plan) {
   if ((plan?.pages?.margins?.inside || 0) < (plan?.pages?.margins?.minimumGutter || 0)) {
     errors.push("The inside margin is below the KDP minimum.");
   }
+  if ((plan?.pages?.margins?.outside || 0) < (plan?.pages?.margins?.minimumOutside || 0)) {
+    errors.push("The outside margin is below the KDP minimum.");
+  }
+  const expectedPaperWidth = Number((trim.width + (plan.config.bleed === "full" ? 0.125 : 0)).toFixed(3));
+  const expectedPaperHeight = Number((trim.height + (plan.config.bleed === "full" ? 0.25 : 0)).toFixed(3));
+  if (plan?.pages?.paper?.width !== expectedPaperWidth || plan?.pages?.paper?.height !== expectedPaperHeight) {
+    errors.push("The PDF page size does not match the selected trim and bleed setting.");
+  }
 
   return { valid: errors.length === 0, errors };
 }
@@ -303,6 +324,8 @@ export function manifestForPlan(plan) {
     imprint: plan.config.imprint,
     trim: plan.config.trim,
     ink: plan.config.ink,
+    bleed: plan.config.bleed,
+    paper: plan.pages.paper,
     pageCount: plan.pages.pageCount,
     puzzleCount: plan.puzzles.length,
     repeatCheck: plan.repeatCheck,
@@ -338,6 +361,7 @@ export function registryEntryForPlan(plan, status = "saved", existing = null) {
     config: plan.config,
     trim: plan.config.trim,
     ink: plan.config.ink,
+    bleed: plan.config.bleed,
     pageCount: plan.pages.pageCount,
     puzzleCount: plan.puzzles.length,
     fingerprints: plan.puzzles.map((puzzle) => puzzle.fingerprint),
@@ -372,12 +396,14 @@ export function registryEntryFromManifest(manifest) {
       imprint: manifest.imprint,
       trim: manifest.trim,
       ink: manifest.ink,
+      bleed: manifest.bleed,
       puzzleCount: manifest.puzzleCount || signatures.length,
       types: [...new Set(manifest.puzzles.map((puzzle) => puzzle?.type).filter((key) => BOOK_TYPES[key]))],
       themes: [...new Set(manifest.puzzles.map((puzzle) => puzzle?.theme).filter((key) => THEMES[key]))],
     }),
     trim: manifest.trim,
     ink: manifest.ink,
+    bleed: manifest.bleed || "none",
     pageCount: Number(manifest.pageCount) || null,
     puzzleCount: Number(manifest.puzzleCount) || signatures.length,
     fingerprints: manifest.puzzles.map((puzzle) => puzzle?.fingerprint).filter(Boolean),
