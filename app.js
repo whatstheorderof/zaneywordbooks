@@ -8,7 +8,7 @@ import {
   themeKeys,
   todayId,
   validatePuzzle,
-} from "./data/search-engine.js";
+} from "./data/search-engine.js?v=book-engine-1.3.0";
 import {
   BOOK_TYPES,
   BRAND_STYLES,
@@ -20,7 +20,7 @@ import {
   registryEntryFromManifest,
   slugify,
   upsertRegistryEntry,
-} from "./data/book-engine.js";
+} from "./data/book-engine.js?v=book-engine-1.3.0";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -375,6 +375,7 @@ function renderBookTopbar() {
       </div>
       <div class="book-topbar-badges" aria-label="Book Studio capabilities">
         <span>16 KDP trims</span>
+        <span>${themeKeys().length} topics</span>
         <span>No-repeat registry</span>
         <span>Print-ready PDF</span>
       </div>
@@ -709,25 +710,50 @@ function renderLegalPage(plan) {
   `;
 }
 
-function renderHowToPage(plan) {
-  const enabledTypes = plan.config.types.map((key) => BOOK_TYPES[key]);
+function renderGuideExample(type) {
+  const path = new Map(type.guide.example.path.map(([row, col], index) => [`${row},${col}`, index]));
+  const finalIndex = type.guide.example.path.length - 1;
   return `
-    <div class="book-front-copy">
-      <span class="book-section-label">Before you begin</span>
-      <h2>How to play</h2>
-      <p class="book-lede">Find every word in the list. Words can travel horizontally, vertically, diagonally, forwards, or backwards. Each puzzle also hides one unlisted bonus word.</p>
-      <ol class="book-steps">
-        <li><strong>Scan the grid.</strong><span>Start with unusual letters and longer words.</span></li>
-        <li><strong>Circle each answer.</strong><span>Cross it off the list as you go.</span></li>
-        <li><strong>Look for the bonus.</strong><span>Its length is shown below the word list.</span></li>
-        <li><strong>Check the back.</strong><span>Every puzzle has a matching solution.</span></li>
-      </ol>
-      <h3>Your puzzle mix</h3>
-      <div class="book-type-guide">
-        ${enabledTypes
-          .map((type) => `<div><strong>${escapeHtml(type.label)}</strong><span>${escapeHtml(type.instruction)}</span></div>`)
+    <figure class="book-guide-example">
+      <div class="book-guide-example-head">
+        <span>Worked example</span>
+        <strong>Find ${escapeHtml(type.guide.example.word)}</strong>
+      </div>
+      <div class="book-guide-grid" style="--guide-grid-size:${type.guide.example.grid.length}" aria-label="Example grid showing ${escapeHtml(type.guide.example.word)}">
+        ${type.guide.example.grid
+          .map((row, rowIndex) => [...row].map((letter, colIndex) => {
+            const pathIndex = path.get(`${rowIndex},${colIndex}`);
+            const classes = [
+              pathIndex !== undefined ? "is-example-answer" : "",
+              pathIndex === 0 ? "is-example-start" : "",
+              pathIndex === finalIndex ? "is-example-finish" : "",
+            ].filter(Boolean).join(" ");
+            return `<span class="${classes}">${letter}</span>`;
+          }).join(""))
           .join("")}
       </div>
+      <figcaption>${escapeHtml(type.guide.example.caption)}</figcaption>
+    </figure>
+  `;
+}
+
+function renderTypeGuidePage(plan, typeKey, guideNumber) {
+  const type = BOOK_TYPES[typeKey];
+  return `
+    <div class="book-front-copy book-type-instructions">
+      <span class="book-section-label">How to play · ${guideNumber} of ${plan.config.types.length}</span>
+      <h2>${escapeHtml(type.label)}</h2>
+      <p class="book-lede">${escapeHtml(type.guide.overview)}</p>
+      <div class="book-guide-layout">
+        <div class="book-guide-rules">
+          <h3>Rules</h3>
+          <ol class="book-steps">
+            ${type.guide.rules.map((rule) => `<li><span>${escapeHtml(rule)}</span></li>`).join("")}
+          </ol>
+        </div>
+        ${renderGuideExample(type)}
+      </div>
+      <p class="book-guide-tip"><strong>Zaney tip</strong><span>${escapeHtml(type.guide.tip)}</span></p>
     </div>
   `;
 }
@@ -749,9 +775,11 @@ function renderCollectionPage(plan) {
         </section>
         <section>
           <h3>By theme</h3>
-          ${Object.entries(themeCounts)
-            .map(([key, count]) => `<p><span>${escapeHtml(THEMES[key].label)}</span><strong>${count}</strong></p>`)
-            .join("")}
+          <div class="book-theme-index">
+            ${Object.entries(themeCounts)
+              .map(([key, count]) => `<p><span>${escapeHtml(THEMES[key].label)}</span><strong>${count}</strong></p>`)
+              .join("")}
+          </div>
         </section>
       </div>
       <div class="book-audit-stamp"><strong>NO REPEATS</strong><span>${plan.puzzles.length} unique fingerprints · ${plan.repeatCheck.comparedAgainstPuzzles} earlier puzzles checked</span></div>
@@ -820,7 +848,9 @@ function renderBookPages(plan) {
   let pageNumber = 1;
   pages.push(renderBookPage(plan, pageNumber++, renderTitlePage(plan), { className: "front-page title-book-page", runningHead: false, showNumber: false }));
   pages.push(renderBookPage(plan, pageNumber++, renderLegalPage(plan), { className: "front-page legal-book-page", runningHead: false, showNumber: false }));
-  pages.push(renderBookPage(plan, pageNumber++, renderHowToPage(plan), { className: "front-page howto-book-page" }));
+  plan.config.types.forEach((typeKey, index) => {
+    pages.push(renderBookPage(plan, pageNumber++, renderTypeGuidePage(plan, typeKey, index + 1), { className: `front-page howto-book-page type-guide-${typeKey}` }));
+  });
   pages.push(renderBookPage(plan, pageNumber++, renderCollectionPage(plan), { className: "front-page collection-book-page" }));
 
   for (const puzzle of plan.puzzles) {
@@ -961,7 +991,6 @@ function renderBookStudio() {
   }
   updateBookPageStyle(bookPlan);
   const config = bookPlan.config;
-  const registeredPuzzleCount = bookRegistry.reduce((sum, entry) => sum + (entry.signatures?.length || 0), 0);
   const style = [
     `--book-width:${bookPlan.pages.paper.width}in`,
     `--book-height:${bookPlan.pages.paper.height}in`,
@@ -969,6 +998,9 @@ function renderBookStudio() {
     `--book-outside:${bookPlan.pages.margins.outside}in`,
     `--book-top:${bookPlan.pages.margins.top}in`,
     `--book-bottom:${bookPlan.pages.margins.bottom}in`,
+    `--book-bleed-top:${bookPlan.pages.bleed.top}in`,
+    `--book-bleed-bottom:${bookPlan.pages.bleed.bottom}in`,
+    `--book-bleed-outside:${bookPlan.pages.bleed.outside}in`,
     ...Object.entries(bookPalette(bookPlan)).map(([key, value]) => `--book-${key}:${value}`),
   ].join(";");
 
@@ -1006,7 +1038,7 @@ function renderBookStudio() {
                 <label><span>Interior ink</span><select name="ink"><option value="bw" ${config.ink === "bw" ? "selected" : ""}>Black & white</option><option value="color" ${config.ink === "color" ? "selected" : ""}>Premium color</option></select></label>
                 <label><span>Puzzles</span><input name="puzzleCount" type="number" min="20" max="120" step="10" value="${config.puzzleCount}" /></label>
               </div>
-              <p class="trim-guidance"><strong>${bookPlan.pages.trim.group} trim · ${config.bleed === "full" ? "Full bleed" : "No bleed"}</strong><span>Finished book ${bookPlan.pages.trim.width} × ${bookPlan.pages.trim.height} in · PDF ${bookPlan.pages.paper.width} × ${bookPlan.pages.paper.height} in · up to ${bookPlan.pages.maxPages} pages</span></p>
+              <p class="trim-guidance"><strong>${bookPlan.pages.trim.group} trim · ${config.bleed === "full" ? "Full PDF size with blank bleed buffer" : "No bleed"}</strong><span>Finished book ${bookPlan.pages.trim.width} × ${bookPlan.pages.trim.height} in · PDF ${bookPlan.pages.paper.width} × ${bookPlan.pages.paper.height} in · all printable content remains inside the trim safety zone</span></p>
               <label><span>Brand style</span><select name="brand">${Object.entries(BRAND_STYLES).map(([key, brand]) => `<option value="${key}" ${config.brand === key ? "selected" : ""}>${brand.label}</option>`).join("")}</select></label>
             </fieldset>
 
@@ -1018,7 +1050,7 @@ function renderBookStudio() {
             </fieldset>
 
             <fieldset>
-              <legend>Themes</legend>
+              <legend>Themes · ${themeKeys().length} topics</legend>
               <div class="book-check-grid theme-checks">
                 ${themeKeys().map((key) => `<label><input type="checkbox" name="themes" value="${key}" ${config.themes.includes(key) ? "checked" : ""}/><span>${THEMES[key].label}</span></label>`).join("")}
               </div>
@@ -1029,8 +1061,8 @@ function renderBookStudio() {
           <div class="book-production-card">
             <div><span>Interior</span><strong>${bookPlan.pages.pageCount} pages</strong></div>
             <div><span>Safe gutter</span><strong>${bookPlan.pages.margins.inside.toFixed(3)} in</strong></div>
+            <div><span>How-to pages</span><strong>${bookPlan.pages.instructionPages}</strong></div>
             <div><span>Repeat check</span><strong>${bookPlan.repeatCheck.duplicates === 0 ? "Clear" : "Review"}</strong></div>
-            <div><span>Registry</span><strong>${registeredPuzzleCount} puzzles</strong></div>
           </div>
           <p class="book-status" role="status">${bookPlan.puzzles.length} finishable puzzles · 0 repeats · ${bookPlan.repeatCheck.comparedAgainstPuzzles} earlier puzzle signatures checked</p>
           <div class="book-export-actions">
@@ -1039,11 +1071,11 @@ function renderBookStudio() {
             <button type="button" data-action="download-manifest">Download production manifest</button>
             <label class="manifest-import"><span>Restore no-repeat history</span><input type="file" accept="application/json,.json" data-action="import-manifest" /></label>
           </div>
-          <div class="print-help"><strong>PDF handoff</strong><span>The export opens the system print dialog. Choose “Save as PDF”, use 100% scale, keep headers and footers off, and retain the exact page size.${config.bleed === "full" ? " Select Bleed in KDP's Paperback Content settings." : " Select No bleed in KDP's Paperback Content settings."}</span></div>
+          <div class="print-help"><strong>PDF handoff</strong><span>The export opens the system print dialog. Choose “Save as PDF”, use 100% scale, keep headers and footers off, and retain the exact page size.${config.bleed === "full" ? " The added bleed bands remain blank, with all text and artwork held safely inside trim. Select Bleed in KDP's Paperback Content settings." : " Select No bleed in KDP's Paperback Content settings."}</span></div>
         </aside>
 
         <section class="book-preview-frame" aria-label="Book interior preview">
-          <div class="preview-toolbar"><div><span>Live interior proof</span><strong>${escapeHtml(config.title)}</strong></div><div><span>${bookPlan.pages.trim.label}</span><span>${config.bleed === "full" ? "Full bleed" : "No bleed"}</span><span>${bookPlan.pages.pageCount} pages</span><span>${config.ink === "color" ? "Premium color" : "B&W"}</span></div></div>
+          <div class="preview-toolbar"><div><span>Live interior proof</span><strong>${escapeHtml(config.title)}</strong></div><div><span>${bookPlan.pages.trim.label}</span><span>${config.bleed === "full" ? "Blank bleed buffer" : "No bleed"}</span><span>${bookPlan.pages.instructionPages} how-to pages</span><span>${bookPlan.pages.pageCount} pages</span><span>${config.ink === "color" ? "Premium color" : "B&W"}</span></div></div>
           <div class="book-pages layout-${bookPlan.pages.trim.layout} bleed-${config.bleed}" style="${style}">${renderBookPages(bookPlan)}</div>
         </section>
       </main>
@@ -1063,7 +1095,7 @@ function parseCustomPuzzle() {
   if (!location.hash.startsWith("#puzzle=")) return null;
   try {
     const payload = JSON.parse(atob(decodeURIComponent(location.hash.replace("#puzzle=", ""))));
-    const words = normalizeWords(payload.words || [], 12);
+    const words = normalizeWords(payload.words || [], 14);
     if (words.length < 6) return null;
     return {
       id: payload.id || `custom-${Date.now()}`,
@@ -1071,7 +1103,7 @@ function parseCustomPuzzle() {
       title: payload.title || "Custom search",
       themeKey: THEMES[payload.themeKey] ? payload.themeKey : "ocean",
       words,
-      bonus: normalizeWords([payload.bonus || ""], 12)[0],
+      bonus: normalizeWords([payload.bonus || ""], 14)[0],
       size: Number(payload.size) || 12,
       twist: Boolean(payload.twist),
     };
@@ -1194,13 +1226,13 @@ function handlePointerUp() {
 function handleGenerator(event) {
   event.preventDefault();
   const form = new FormData(event.currentTarget);
-  const words = normalizeWords(String(form.get("words") || "").split(/[\s,]+/), 12);
+  const words = normalizeWords(String(form.get("words") || "").split(/[\s,]+/), 14);
   const output = $("#puzzle-output");
   const copy = $("[data-action='copy-puzzle']");
   const link = $(".custom-link");
 
   if (words.length < 6) {
-    output.textContent = "Add at least 6 words, each 4 to 12 letters.";
+    output.textContent = "Add at least 6 words, each 4 to 14 letters.";
     return;
   }
 
@@ -1210,8 +1242,8 @@ function handleGenerator(event) {
     title: String(form.get("title") || "Custom search").trim(),
     themeKey: settings.theme || "ocean",
     words: words.slice(0, 10),
-    bonus: normalizeWords([form.get("bonus") || ""], 12)[0],
-    size: 12,
+    bonus: normalizeWords([form.get("bonus") || ""], 14)[0],
+    size: Math.max(12, ...words.map((word) => word.length), normalizeWords([form.get("bonus") || ""], 14)[0]?.length || 0),
     twist: Boolean(form.get("twist")),
   };
 

@@ -26,6 +26,16 @@ assert(first.pages.pageCount >= 24, "The generated book is below KDP's 24-page m
 assert(first.pages.pageCount % 2 === 0, "The generated book does not have an even page count.");
 assert(new Set(first.puzzles.map(canonicalPuzzleSignature)).size === first.puzzles.length, "Volume one contains a repeated puzzle.");
 assert(new Set(first.puzzles.map((puzzle) => puzzle.typeKey)).size === Object.keys(BOOK_TYPES).length, "The mixed book does not include every enabled puzzle style.");
+assert(first.pages.instructionPages === Object.keys(BOOK_TYPES).length, "The mixed book does not allocate one how-to page per style.");
+assert(first.pages.frontMatterPages === 3 + Object.keys(BOOK_TYPES).length, "The mixed book has the wrong front-matter page count.");
+
+for (const [key, type] of Object.entries(BOOK_TYPES)) {
+  assert(type.guide?.rules?.length >= 4, `${key} is missing clear how-to rules.`);
+  const example = type.guide?.example;
+  assert(example?.grid?.length === 5 && example.grid.every((row) => row.length === 5), `${key} has an invalid worked-example grid.`);
+  const exampleWord = example.path.map(([row, col]) => example.grid[row]?.[col]).join("");
+  assert(exampleWord === example.word, `${key} worked example does not spell ${example.word}.`);
+}
 
 let registry = upsertRegistryEntry([], registryEntryForPlan(first, "saved"));
 assert(registry[0].config.title === first.config.title, "The library entry did not preserve its editable configuration.");
@@ -69,6 +79,13 @@ for (const trim of Object.keys(TRIM_SIZES)) {
     assert(plan.pages.trim.height === TRIM_SIZES[trim].height, `${trim} has the wrong trim height.`);
     assert(plan.pages.paper.width === Number((TRIM_SIZES[trim].width + (bleed === "full" ? 0.125 : 0)).toFixed(3)), `${trim} ${bleed} has the wrong PDF width.`);
     assert(plan.pages.paper.height === Number((TRIM_SIZES[trim].height + (bleed === "full" ? 0.25 : 0)).toFixed(3)), `${trim} ${bleed} has the wrong PDF height.`);
+    assert(plan.pages.instructionPages === 1, `${trim} ${bleed} should have one twist how-to page.`);
+    if (bleed === "full") {
+      assert(plan.pages.bleed.contentPolicy === "blank", `${trim} does not reserve a blank bleed buffer.`);
+      assert(plan.pages.safeFromTrim.top >= 0.5, `${trim} content is too close to the top trim edge.`);
+      assert(plan.pages.safeFromTrim.bottom >= 0.5, `${trim} content is too close to the bottom trim edge.`);
+      assert(plan.pages.safeFromTrim.outside >= 0.375, `${trim} content is too close to the outside trim edge.`);
+    }
   }
 }
 
@@ -77,6 +94,8 @@ assert(manifest.puzzles.length === second.puzzles.length, "The manifest is missi
 assert(manifest.puzzles.every((puzzle) => puzzle.fingerprint && puzzle.signature), "The manifest is missing no-repeat proof data.");
 assert(manifest.config.trim === second.config.trim, "The manifest is missing the editable book configuration.");
 assert(manifest.bleed === "none", "The manifest is missing the bleed setting.");
+assert(manifest.bleedSpec.contentPolicy === "none", "The manifest is missing the bleed content policy.");
+assert(manifest.safeFromTrim.outside >= 0.375, "The manifest is missing the trim-safe content inset.");
 assert(manifest.paper.width === second.pages.paper.width, "The manifest is missing the production PDF dimensions.");
 const restored = registryEntryFromManifest(JSON.parse(JSON.stringify(manifest)));
 assert(restored.bookKey === second.bookKey, "The restored manifest has the wrong book identity.");
@@ -105,5 +124,5 @@ assert(seriesRegistry.length === seriesVolumes, "The 12-volume library did not p
 assert(seriesSignatures.size === seriesVolumes * puzzlesPerVolume, "The 12-volume series contains duplicate puzzles.");
 
 console.log(
-  `OK: book engine validated ${seriesVolumes} no-repeat volumes (${seriesSignatures.size} puzzles), ${Object.keys(TRIM_SIZES).length} trims in bleed and no-bleed modes, and production manifests.`,
+  `OK: book engine validated ${seriesVolumes} no-repeat volumes (${seriesSignatures.size} puzzles), variation-specific how-to pages, blank bleed buffers, ${Object.keys(TRIM_SIZES).length} trims, and production manifests.`,
 );

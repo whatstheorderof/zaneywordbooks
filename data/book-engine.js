@@ -1,39 +1,103 @@
-import { THEMES, generatePuzzle, hashString, themeKeys, validatePuzzle } from "./search-engine.js";
+import { THEMES, generatePuzzle, hashString, themeKeys, validatePuzzle } from "./search-engine.js?v=book-engine-1.3.0";
 
-export const BOOK_ENGINE_VERSION = "1.2.0";
+export const BOOK_ENGINE_VERSION = "1.3.0";
 
 export const BOOK_TYPES = {
   daily: {
     label: "Daily Classic",
     shortLabel: "Classic",
     mode: "daily",
-    size: 12,
-    wordCount: 8,
+    size: 13,
+    wordCount: 9,
     instruction: "Words may run in any straight direction, including backwards and diagonally.",
+    guide: {
+      overview: "The original Zaney Word search: find every listed answer hidden in a straight line, then hunt for the unlisted bonus word.",
+      rules: [
+        "Words run horizontally, vertically, or diagonally.",
+        "Read from left to right, right to left, top to bottom, or bottom to top.",
+        "Circle each complete word and cross it off the list.",
+        "Finish by finding the bonus word whose length is shown below the list.",
+      ],
+      example: {
+        word: "TRAIL",
+        grid: ["TXMQN", "PRLSA", "CUAOD", "FENIB", "HKWPL"],
+        path: [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4]],
+        caption: "TRAIL runs diagonally down and to the right.",
+      },
+      tip: "Start with the longest words and uncommon letters; they create the easiest visual anchors.",
+    },
   },
   relax: {
     label: "Relaxed Search",
     shortLabel: "Relax",
     mode: "relax",
-    size: 11,
-    wordCount: 7,
+    size: 12,
+    wordCount: 8,
     instruction: "A roomier grid and a shorter word list make this a gentler search.",
+    guide: {
+      overview: "Relaxed Search uses the same eight straight directions as the classic game, with extra breathing room and no clock.",
+      rules: [
+        "Find each listed word in one unbroken straight line.",
+        "Words may face forwards, backwards, vertically, or diagonally.",
+        "Take your time; this variation has no score or time limit.",
+        "The hidden bonus word is optional until every listed answer is found.",
+      ],
+      example: {
+        word: "CALM",
+        grid: ["QSTUV", "RAINP", "CALMS", "BLOOM", "WINDY"],
+        path: [[2, 0], [2, 1], [2, 2], [2, 3]],
+        caption: "CALM reads straight across from left to right.",
+      },
+      tip: "Sweep one row at a time, then repeat in columns and diagonals to keep the search calm and methodical.",
+    },
   },
   timed: {
     label: "Timed Challenge",
     shortLabel: "Timed",
     mode: "timed",
-    size: 13,
-    wordCount: 9,
+    size: 14,
+    wordCount: 10,
     instruction: "For an extra challenge, set an eight-minute timer before you begin.",
+    guide: {
+      overview: "Timed Challenge adds an optional eight-minute sprint to a larger grid and a longer answer list.",
+      rules: [
+        "Set an eight-minute timer before looking at the grid.",
+        "Find straight-line words in all eight directions, including backwards.",
+        "A listed word found before time expires counts as one point.",
+        "Add one bonus point if you also uncover the hidden bonus word.",
+      ],
+      example: {
+        word: "TIMER",
+        grid: ["PLAYS", "REMIT", "CLOCK", "QUICK", "START"],
+        path: [[1, 4], [1, 3], [1, 2], [1, 1], [1, 0]],
+        caption: "TIMER is hidden backwards; begin at the T and read left.",
+      },
+      tip: "If a word stalls you, move on and return later. Momentum matters more than searching in list order.",
+    },
   },
   twist: {
     label: "Zaney Twist",
     shortLabel: "Twist",
     mode: "twist",
-    size: 12,
-    wordCount: 8,
+    size: 14,
+    wordCount: 9,
     instruction: "Some answers turn a corner. Follow adjacent letters when a word bends.",
+    guide: {
+      overview: "Zaney Twist mixes familiar straight answers with special paths that make one right-angle turn inside the grid.",
+      rules: [
+        "Straight words can still run in any of the classic eight directions.",
+        "A twist word follows adjacent letters, then turns once at a corner.",
+        "Never skip a square or change direction more than once.",
+        "Trace from the first letter to the last; the solution shows the complete bent path.",
+      ],
+      example: {
+        word: "TRAIL",
+        grid: ["SEARC", "QTRAM", "NOLIV", "HKDLP", "BONUS"],
+        path: [[1, 1], [1, 2], [1, 3], [2, 3], [3, 3]],
+        caption: "TRAIL moves right through TRA, then turns down for IL.",
+      },
+      tip: "When the letters stop matching in a straight line, check the two squares that form a right-angle turn.",
+    },
   },
 };
 
@@ -166,7 +230,8 @@ function pagePlanFor(config) {
   const trim = TRIM_SIZES[config.trim];
   const hasBleed = config.bleed === "full";
   const solutionsPerPage = trim.layout === "landscape" ? 2 : trim.width >= 8 ? 4 : 2;
-  const frontMatterPages = 4;
+  const instructionPages = config.types.length;
+  const frontMatterPages = 3 + instructionPages;
   const beforeSolutions = frontMatterPages + config.puzzleCount;
   const sectionSpacerPages = beforeSolutions % 2 === 0 ? 0 : 1;
   const solutionDividerPages = 1;
@@ -177,8 +242,8 @@ function pagePlanFor(config) {
   const pageCount = rawPageCount + minimumPaddingPages + evenPaddingPages;
   const minimumGutter = pageCount <= 150 ? 0.375 : pageCount <= 300 ? 0.5 : pageCount <= 500 ? 0.625 : 0.75;
   const bleed = hasBleed
-    ? { enabled: true, top: 0.125, bottom: 0.125, outside: 0.125, inside: 0 }
-    : { enabled: false, top: 0, bottom: 0, outside: 0, inside: 0 };
+    ? { enabled: true, top: 0.125, bottom: 0.125, outside: 0.125, inside: 0, contentPolicy: "blank" }
+    : { enabled: false, top: 0, bottom: 0, outside: 0, inside: 0, contentPolicy: "none" };
   const paper = {
     width: Number((trim.width + bleed.outside).toFixed(3)),
     height: Number((trim.height + bleed.top + bleed.bottom).toFixed(3)),
@@ -186,6 +251,7 @@ function pagePlanFor(config) {
 
   return {
     frontMatterPages,
+    instructionPages,
     sectionSpacerPages,
     solutionDividerPages,
     solutionPages,
@@ -199,6 +265,12 @@ function pagePlanFor(config) {
       bottom: 0.58 + bleed.bottom,
       minimumGutter,
       minimumOutside: hasBleed ? 0.375 : 0.25,
+    },
+    safeFromTrim: {
+      inside: minimumGutter + 0.125,
+      outside: 0.45,
+      top: 0.58,
+      bottom: 0.58,
     },
     trim,
     bleed,
@@ -301,6 +373,20 @@ export function validateBookPlan(plan) {
   if ((plan?.pages?.margins?.outside || 0) < (plan?.pages?.margins?.minimumOutside || 0)) {
     errors.push("The outside margin is below the KDP minimum.");
   }
+  if (plan?.pages?.frontMatterPages !== 3 + (plan?.config?.types?.length || 0)) {
+    errors.push("The front matter does not contain one instruction page for every selected puzzle style.");
+  }
+  if (plan?.config?.types?.some((key) => !BOOK_TYPES[key]?.guide?.example?.path?.length)) {
+    errors.push("A selected puzzle style is missing its worked instruction example.");
+  }
+  if (plan?.config?.bleed === "full") {
+    const bleed = plan.pages.bleed;
+    const margins = plan.pages.margins;
+    if (bleed?.contentPolicy !== "blank") errors.push("Full-bleed exports must reserve a blank bleed buffer.");
+    if (margins.top - bleed.top < 0.5 || margins.bottom - bleed.bottom < 0.5 || margins.outside - bleed.outside < 0.375) {
+      errors.push("Printable content is not sufficiently inset from the finished trim.");
+    }
+  }
   const expectedPaperWidth = Number((trim.width + (plan.config.bleed === "full" ? 0.125 : 0)).toFixed(3));
   const expectedPaperHeight = Number((trim.height + (plan.config.bleed === "full" ? 0.25 : 0)).toFixed(3));
   if (plan?.pages?.paper?.width !== expectedPaperWidth || plan?.pages?.paper?.height !== expectedPaperHeight) {
@@ -325,6 +411,8 @@ export function manifestForPlan(plan) {
     trim: plan.config.trim,
     ink: plan.config.ink,
     bleed: plan.config.bleed,
+    bleedSpec: plan.pages.bleed,
+    safeFromTrim: plan.pages.safeFromTrim,
     paper: plan.pages.paper,
     pageCount: plan.pages.pageCount,
     puzzleCount: plan.puzzles.length,

@@ -23,6 +23,11 @@ export const THEMES = {
       "harbor",
       "splash",
       "sailor",
+      "underwater",
+      "oceanography",
+      "navigation",
+      "breakwater",
+      "archipelago",
     ],
     bonus: ["treasure", "starfish", "moonpool", "shipwreck"],
   },
@@ -48,6 +53,11 @@ export const THEMES = {
       "timber",
       "orchard",
       "brook",
+      "woodpecker",
+      "wilderness",
+      "undergrowth",
+      "photosynthesis",
+      "conservation",
     ],
     bonus: ["firefly", "evergreen", "wildflower", "sunbeam"],
   },
@@ -73,6 +83,11 @@ export const THEMES = {
       "signal",
       "module",
       "zenith",
+      "constellation",
+      "weightlessness",
+      "spacecraft",
+      "interstellar",
+      "observatory",
     ],
     bonus: ["stardust", "moonrise", "telescope", "spacesuit"],
   },
@@ -98,6 +113,11 @@ export const THEMES = {
       "marzipan",
       "sundae",
       "cookie",
+      "gingerbread",
+      "butterscotch",
+      "confectionery",
+      "marshmallow",
+      "candyfloss",
     ],
     bonus: ["gumdrop", "jellybean", "peppermint", "shortcake"],
   },
@@ -123,6 +143,11 @@ export const THEMES = {
       "salsa",
       "synth",
       "tempo",
+      "songwriter",
+      "microphone",
+      "percussion",
+      "orchestra",
+      "improvisation",
     ],
     bonus: ["encore", "harmony", "soundcheck", "headliner"],
   },
@@ -148,6 +173,11 @@ export const THEMES = {
       "planter",
       "compost",
       "trellis",
+      "honeysuckle",
+      "horticulture",
+      "wheelbarrow",
+      "wildflower",
+      "pollinator",
     ],
     bonus: ["sunflower", "buttercup", "greenhouse", "ladybird"],
   },
@@ -173,6 +203,11 @@ export const THEMES = {
       "window",
       "station",
       "courier",
+      "architecture",
+      "underground",
+      "skyscraper",
+      "neighbourhood",
+      "roundabout",
     ],
     bonus: ["crosswalk", "bookshop", "nightbus", "skyscraper"],
   },
@@ -198,8 +233,189 @@ export const THEMES = {
       "recipe",
       "simmer",
       "whisk",
+      "refrigerator",
+      "ingredients",
+      "tablecloth",
+      "dishwasher",
+      "breadcrumbs",
     ],
     bonus: ["cupcake", "pancake", "shortbread", "breakfast"],
+  },
+  weather: {
+    label: "Weather",
+    scene: "Storm-watch station",
+    words: [
+      "breeze", "cloudburst", "drizzle", "forecast", "frost", "hurricane",
+      "lightning", "monsoon", "rainbow", "snowflake", "sunshine", "tempest",
+      "thunder", "tornado", "umbrella", "barometer", "atmosphere", "downpour",
+      "heatwave", "meteorology", "thunderstorm", "precipitation", "temperature", "windchill",
+    ],
+    bonus: ["cumulonimbus", "weathervane", "microclimate", "cyclogenesis", "cloudscape", "rainshadow"],
+  },
+  dinosaurs: {
+    label: "Dinosaurs",
+    scene: "Jurassic dig camp",
+    words: [
+      "fossil", "raptor", "herd", "claw", "skeleton", "jurassic",
+      "cretaceous", "triceratops", "stegosaurus", "diplodocus", "pterosaur", "ankylosaurus",
+      "sauropod", "theropod", "footprint", "excavation", "prehistoric", "paleontology",
+      "tyrannosaurus", "velociraptor", "brachiosaurus", "archaeopteryx", "spinosaurus", "iguanodon",
+    ],
+    bonus: ["pterodactyl", "fossilhunter", "mesozoic", "allosaurus", "pachycephalo", "prehistorian"],
+  },
+  mythology: {
+    label: "Mythology",
+    scene: "Temple of legends",
+    words: [
+      "oracle", "titan", "nymph", "phoenix", "dragon", "griffin",
+      "odyssey", "trident", "labyrinth", "ambrosia", "centaur", "cyclops",
+      "minotaur", "pegasus", "valkyrie", "pantheon", "underworld", "immortal",
+      "mythology", "prophecy", "enchantment", "constellation", "thunderbolt", "shapechanger",
+    ],
+    bonus: ["storyteller", "mountolympus", "goldenfleece", "excalibur", "ragnarok", "legendarium"],
+  },
+  wildlife: {
+    label: "Wildlife",
+    scene: "Nature reserve",
+    words: [
+      "badger", "beaver", "bobcat", "cheetah", "elephant", "falcon",
+      "giraffe", "gorilla", "hedgehog", "jaguar", "leopard", "meerkat",
+      "otter", "panther", "penguin", "raccoon", "reindeer", "wolverine",
+      "orangutan", "chimpanzee", "rhinoceros", "hippopotamus", "camouflage", "biodiversity",
+    ],
+    bonus: ["conservation", "wilderness", "migration", "naturalist", "ecosystem", "endangered"],
+  },
+  mountains: {
+    label: "Mountains",
+    scene: "Alpine basecamp",
+    words: [
+      "alpine", "ascent", "avalanche", "boulder", "canyon", "climber",
+      "crampon", "glacier", "gondola", "granite", "horizon", "icefall",
+      "meadow", "ridge", "summit", "valley", "waterfall", "trailhead",
+      "mountaineer", "switchback", "snowcapped", "expedition", "altimeter", "backcountry",
+    ],
+    bonus: ["basecamp", "rockclimbing", "mountainrange", "everest", "wilderness", "headwaters"],
+  },
+  travel: {
+    label: "Travel",
+    scene: "Grand tour departure",
+    words: [
+      "airport", "backpack", "compass", "cruise", "journey", "luggage",
+      "passport", "postcard", "railway", "resort", "souvenir", "ticket",
+      "tourist", "voyage", "weekend", "itinerary", "destination", "adventure",
+      "exploration", "sightseeing", "reservation", "international", "hotairballoon", "circumnavigate",
+    ],
+    bonus: ["wanderlust", "roadtrip", "traveller", "departure", "wayfinder", "landmark"],
+  },
+  literature: {
+    label: "Literature",
+    scene: "Old library reading room",
+    words: [
+      "author", "chapter", "dialogue", "fiction", "heroine", "library",
+      "memoir", "novella", "poetry", "reader", "stanza", "story",
+      "thriller", "bookplate", "character", "manuscript", "paperback", "plotline",
+      "illustration", "storytelling", "bibliophile", "protagonist", "anthology", "imagination",
+    ],
+    bonus: ["bookseller", "pagekeeper", "masterpiece", "cliffhanger", "wordsmith", "literature"],
+  },
+  science: {
+    label: "Science",
+    scene: "Discovery laboratory",
+    words: [
+      "atom", "beaker", "cellular", "climate", "crystal", "energy",
+      "formula", "genetics", "gravity", "laboratory", "molecule", "neutron",
+      "photon", "plasma", "quantum", "research", "spectrum", "theory",
+      "experiment", "microscope", "photosynthesis", "electromagnet", "biochemistry", "nanotechnology",
+    ],
+    bonus: ["breakthrough", "scientist", "hypothesis", "observatory", "radioactivity", "bioluminescent"],
+  },
+  history: {
+    label: "History",
+    scene: "Museum time gallery",
+    words: [
+      "archive", "artifact", "bronze", "castle", "chronicle", "empire",
+      "heritage", "kingdom", "medieval", "museum", "relic", "revolution",
+      "scroll", "treaty", "vintage", "century", "civilisation", "archaeology",
+      "renaissance", "exploration", "independence", "constitution", "historiography", "commemoration",
+    ],
+    bonus: ["timekeeper", "excavation", "dynasty", "anniversary", "historian", "manuscript"],
+  },
+  sports: {
+    label: "Sports",
+    scene: "Championship arena",
+    words: [
+      "athlete", "baton", "coach", "cycling", "football", "goalkeeper",
+      "gymnast", "hockey", "marathon", "medal", "referee", "rowing",
+      "stadium", "swimming", "tennis", "training", "triathlon", "volleyball",
+      "championship", "scoreboard", "sportsmanship", "weightlifting", "skateboarding", "decathlon",
+    ],
+    bonus: ["tournament", "photofinish", "recordbreaker", "victorylap", "competitor", "celebration"],
+  },
+  art: {
+    label: "Art",
+    scene: "Colourful studio",
+    words: [
+      "canvas", "charcoal", "collage", "colour", "drawing", "easel",
+      "gallery", "mosaic", "mural", "palette", "pastel", "portrait",
+      "sculpture", "sketch", "studio", "texture", "watercolour", "ceramics",
+      "illustrator", "masterpiece", "perspective", "printmaking", "brushstroke", "composition",
+    ],
+    bonus: ["impressionism", "exhibition", "selfportrait", "creativity", "artisanal", "curator"],
+  },
+  theatre: {
+    label: "Theatre",
+    scene: "Backstage rehearsal",
+    words: [
+      "actor", "applause", "audience", "balcony", "costume", "curtain",
+      "director", "drama", "ensemble", "interval", "lighting", "matinee",
+      "musical", "orchestra", "rehearsal", "script", "spotlight", "stagecraft",
+      "choreography", "improvisation", "performance", "playwright", "understudy", "showstopper",
+    ],
+    bonus: ["encore", "boxoffice", "greenroom", "production", "storytelling", "theatregoer"],
+  },
+  technology: {
+    label: "Technology",
+    scene: "Future maker lab",
+    words: [
+      "browser", "circuit", "coding", "console", "digital", "download",
+      "keyboard", "network", "pixel", "robot", "screen", "sensor",
+      "server", "software", "tablet", "wireless", "algorithm", "automation",
+      "cybersecurity", "microprocessor", "programming", "virtualreality", "cryptography", "innovation",
+    ],
+    bonus: ["artificial", "cloudcomputing", "smartphone", "technology", "prototype", "neuralnetwork"],
+  },
+  wellbeing: {
+    label: "Wellbeing",
+    scene: "Peaceful retreat",
+    words: [
+      "balance", "breathe", "calmness", "comfort", "energy", "gratitude",
+      "harmony", "healthy", "journal", "kindness", "laughter", "nature",
+      "nourish", "relax", "sleep", "stretch", "sunlight", "walking",
+      "mindfulness", "meditation", "resilience", "selfcare", "tranquillity", "rejuvenation",
+    ],
+    bonus: ["wellbeing", "positivity", "restorative", "contentment", "peacefulness", "compassion"],
+  },
+  festivals: {
+    label: "Festivals",
+    scene: "Lantern celebration",
+    words: [
+      "banner", "carnival", "confetti", "costume", "dancing", "fireworks",
+      "lantern", "music", "parade", "picnic", "ribbon", "sparkle",
+      "stage", "streetfood", "tradition", "weekend", "celebration", "community",
+      "illumination", "masquerade", "performance", "procession", "spectacular", "togetherness",
+    ],
+    bonus: ["festivalgoer", "grandfinale", "firecracker", "merrymaking", "showground", "headliner"],
+  },
+  mysteries: {
+    label: "Mysteries",
+    scene: "Detective study",
+    words: [
+      "alibi", "cipher", "clue", "detective", "evidence", "footprint",
+      "magnify", "motive", "riddle", "secret", "shadow", "suspect",
+      "theory", "witness", "whisper", "codebook", "disappearance", "investigation",
+      "fingerprint", "cryptogram", "interrogate", "observation", "puzzlemaster", "unsolved",
+    ],
+    bonus: ["lookingglass", "mastermind", "breakthrough", "secretpassage", "sleuthing", "conclusion"],
   },
 };
 
@@ -279,6 +495,15 @@ function shuffle(items, rng) {
     .map((item) => ({ item, score: rng() }))
     .sort((a, b) => a.score - b.score)
     .map(({ item }) => item);
+}
+
+function pickThemeWords(theme, size, wordCount, mode, rng) {
+  const candidates = shuffle(normalizeWords(theme.words, size), rng);
+  const longerWords = candidates.filter((word) => word.length >= 10);
+  const longerTarget = mode === "timed" || mode === "twist" ? 2 : 1;
+  const selectedLonger = longerWords.slice(0, Math.min(longerTarget, longerWords.length));
+  const selected = new Set(selectedLonger);
+  return [...selectedLonger, ...candidates.filter((word) => !selected.has(word))].slice(0, wordCount);
 }
 
 function inBounds(size, row, col) {
@@ -368,8 +593,10 @@ export function generatePuzzle(options = {}) {
   const size = Math.max(10, Math.min(14, Number(options.custom?.size || options.size || (mode === "timed" ? 13 : 12))));
   const wordCount = Math.max(6, Math.min(10, Number(options.wordCount || (mode === "timed" ? 9 : 8))));
   const rng = rngFrom(`${seed}:${themeKey}:pick`);
-  const picked = customWords?.slice(0, 10) || shuffle(normalizeWords(theme.words, size), rng).slice(0, wordCount);
-  const bonusWord = normalizeWords([options.custom?.bonus || choose(rng, theme.bonus)], size).find((word) => !picked.includes(word));
+  const picked = customWords?.slice(0, 10) || pickThemeWords(theme, size, wordCount, mode, rng);
+  const customBonus = normalizeWords([options.custom?.bonus || ""], size)[0];
+  const bonusChoices = normalizeWords(theme.bonus, size).filter((word) => !picked.includes(word));
+  const bonusWord = customBonus && !picked.includes(customBonus) ? customBonus : choose(rng, bonusChoices);
   const entries = [
     ...picked.map((word, index) => ({ word, label: word.toUpperCase(), bonus: false, order: index })),
     ...(bonusWord ? [{ word: bonusWord, label: bonusWord.toUpperCase(), bonus: true, order: picked.length }] : []),

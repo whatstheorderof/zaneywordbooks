@@ -6,7 +6,8 @@ Zaney Word Book Studio is a static, Vercel-ready interface for building no-repea
 
 - Book Studio as the primary interface at the root URL
 - Daily Classic, Relaxed Search, Timed Challenge, and Zaney Twist book formats
-- 5,600 generated puzzle slots across illustrated themes
+- 16,800 generated puzzle slots across 24 illustrated topics
+- Longer answer words up to 14 letters, with longer-word coverage built into every generated puzzle
 - Validation tooling that checks every advertised puzzle is finishable
 - Hidden bonus word in every puzzle
 - Shareable results through the native share sheet or clipboard fallback
@@ -46,10 +47,11 @@ Open the site root—or `#book-exporter`—to create a paperback interior using 
 - Set the title, series, volume, author, imprint, brand, trim size, bleed mode, and ink choice.
 - Save books into the library, reopen them for editing, or duplicate a volume to start the next all-new installment.
 - Include any mix of Daily Classic, Relaxed Search, Timed Challenge, and Zaney Twist puzzles.
-- Include any combination of the app's themes.
+- Give every selected puzzle variation its own front-matter how-to page, complete with rules, a highlighted example grid, and a solving tip.
+- Include any combination of 24 topics, from oceans and gardens to dinosaurs, mythology, science, theatre, technology, and mysteries.
 - Generate 20 to 120 puzzles per volume.
 - Choose from all 16 standard KDP paperback trim presets, from 5 x 8 in through A4, including portrait, square, and landscape formats.
-- Export either no-bleed pages at the finished trim size or full-bleed pages with KDP's required 0.125 in outside extension and 0.125 in top and bottom extensions.
+- Export either no-bleed pages at the finished trim size or full-size bleed pages with a deliberately blank 0.125 in outside extension and blank 0.125 in top and bottom extensions; all printable content remains inside the finished trim safety zone.
 - Preview title, copyright, instructions, puzzle, solution, and notes pages at their physical trim dimensions.
 - Export through the system print dialog using **Save as PDF**, 100% scale, no browser headers or footers, and the page size supplied by the app.
 - Download the JSON production manifest and keep it with the source files for each volume.
@@ -61,7 +63,7 @@ On a Vercel deployment, this library belongs to the current browser and domain; 
 
 The exported file is the **interior manuscript**, not a wraparound cover. Build the cover after the final page count is known by using Amazon KDP's cover calculator/template, because spine width depends on page count and paper choice.
 
-The built-in layouts support both no-bleed and full-bleed paperback interiors and exceed KDP's minimum outside and gutter margins. They also enforce KDP's 24-page minimum and even pagination. Select the matching bleed choice in KDP's Paperback Content settings, and always run the final PDF through KDP Print Previewer before publishing.
+The built-in layouts support both no-bleed and full-size bleed paperback interiors and exceed KDP's minimum outside and gutter margins. Full-size bleed exports keep their added bands completely blank, including page furniture and backgrounds. The engine also enforces KDP's 24-page minimum and even pagination. Select the matching bleed choice in KDP's Paperback Content settings, and always run the final PDF through KDP Print Previewer before publishing.
 
 ## Deploying to Vercel
 
