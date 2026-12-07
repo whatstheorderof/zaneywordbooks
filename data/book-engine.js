@@ -11,10 +11,10 @@ export const BOOK_TYPES = {
     wordCount: 9,
     instruction: "Words may run in any straight direction, including backwards and diagonally.",
     guide: {
-      overview: "The original Zaney Word search: find every listed answer hidden in a straight line, then hunt for the unlisted bonus word.",
+      overview: "Find the words listed below the grid. Each answer follows a straight line from its first letter to its last.",
       rules: [
-        "Words run horizontally, vertically, or diagonally.",
-        "Read from left to right, right to left, top to bottom, or bottom to top.",
+        "Look across rows, down columns and along diagonals.",
+        "Check both directions along each line.",
         "Circle each complete word and cross it off the list.",
         "Finish by finding the bonus word whose length is shown below the list.",
       ],
@@ -24,7 +24,7 @@ export const BOOK_TYPES = {
         path: [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4]],
         caption: "TRAIL runs diagonally down and to the right.",
       },
-      tip: "Start with the longest words and uncommon letters; they create the easiest visual anchors.",
+      tip: "Start with a word that contains an uncommon letter, such as Q or Z. Find that letter in the grid and check the squares around it.",
     },
   },
   relax: {
@@ -33,14 +33,14 @@ export const BOOK_TYPES = {
     mode: "relax",
     size: 12,
     wordCount: 8,
-    instruction: "A roomier grid and a shorter word list make this a gentler search.",
+    instruction: "Take your time. Each answer follows a straight line.",
     guide: {
-      overview: "Relaxed Search uses the same eight straight directions as the classic game, with extra breathing room and no clock.",
+      overview: "A shorter list gives you time to work through the grid at your own pace.",
       rules: [
         "Find each listed word in one unbroken straight line.",
-        "Words may face forwards, backwards, vertically, or diagonally.",
-        "Take your time; this variation has no score or time limit.",
-        "The hidden bonus word is optional until every listed answer is found.",
+        "Search across, down and diagonally. Read each line in either direction.",
+        "Cross off each word as you find it. There is no time limit.",
+        "Try the hidden bonus word if you want an extra challenge.",
       ],
       example: {
         word: "CALM",
@@ -48,7 +48,7 @@ export const BOOK_TYPES = {
         path: [[2, 0], [2, 1], [2, 2], [2, 3]],
         caption: "CALM reads straight across from left to right.",
       },
-      tip: "Sweep one row at a time, then repeat in columns and diagonals to keep the search calm and methodical.",
+      tip: "Try scanning the rows first, then the columns, then the diagonals.",
     },
   },
   timed: {
@@ -59,7 +59,7 @@ export const BOOK_TYPES = {
     wordCount: 10,
     instruction: "For an extra challenge, set an eight-minute timer before you begin.",
     guide: {
-      overview: "Timed Challenge adds an optional eight-minute sprint to a larger grid and a longer answer list.",
+      overview: "See how many words you can find in eight minutes. If you prefer, solve the same grid at your own pace.",
       rules: [
         "Set an eight-minute timer before looking at the grid.",
         "Find straight-line words in all eight directions, including backwards.",
@@ -72,7 +72,7 @@ export const BOOK_TYPES = {
         path: [[1, 4], [1, 3], [1, 2], [1, 1], [1, 0]],
         caption: "TIMER is hidden backwards; begin at the T and read left.",
       },
-      tip: "If a word stalls you, move on and return later. Momentum matters more than searching in list order.",
+      tip: "If a word stalls you, skip it and come back if you have time.",
     },
   },
   twist: {
@@ -83,10 +83,10 @@ export const BOOK_TYPES = {
     wordCount: 9,
     instruction: "Some answers turn a corner. Follow adjacent letters when a word bends.",
     guide: {
-      overview: "Zaney Twist mixes familiar straight answers with special paths that make one right-angle turn inside the grid.",
+      overview: "Some answers run straight. Others turn a single right-angle corner.",
       rules: [
         "Straight words can still run in any of the classic eight directions.",
-        "A twist word follows adjacent letters, then turns once at a corner.",
+        "For a twist word, start along a row or column and turn once into a perpendicular row or column.",
         "Never skip a square or change direction more than once.",
         "Trace from the first letter to the last; the solution shows the complete bent path.",
       ],
@@ -96,7 +96,7 @@ export const BOOK_TYPES = {
         path: [[1, 1], [1, 2], [1, 3], [2, 3], [3, 3]],
         caption: "TRAIL moves right through TRA, then turns down for IL.",
       },
-      tip: "When the letters stop matching in a straight line, check the two squares that form a right-angle turn.",
+      tip: "If the next letter is missing from a row, check above and below the last letter you found. If you are in a column, check left and right.",
     },
   },
 };

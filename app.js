@@ -20,7 +20,7 @@ import {
   registryEntryFromManifest,
   slugify,
   upsertRegistryEntry,
-} from "./data/book-engine.js?v=book-engine-1.3.0";
+} from "./data/book-engine.js?v=book-studio-6";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -636,35 +636,24 @@ function renderGenerator() {
   `;
 }
 
-function countBy(items, keyFor) {
-  return items.reduce((counts, item) => {
-    const key = keyFor(item);
-    counts[key] = (counts[key] || 0) + 1;
-    return counts;
-  }, {});
-}
-
 function bookPalette(plan) {
   if (plan.config.ink === "color") return plan.brand;
   return {
     ink: "#171717",
     accent: "#3c3c3c",
-    highlight: "#d9d9d9",
-    soft: "#f1f1f1",
+    highlight: "#858585",
   };
 }
 
 function renderBookPage(plan, pageNumber, content, options = {}) {
-  const palette = bookPalette(plan);
   const side = pageNumber % 2 ? "recto" : "verso";
   const classes = ["book-page", side, options.className || ""].filter(Boolean).join(" ");
-  const runningHead = options.runningHead === false
-    ? ""
-    : `<div class="book-running-head"><span>${escapeHtml(plan.config.series)}</span><span>Volume ${plan.config.volume}</span></div>`;
+  const runningHead = options.section
+    ? `<div class="book-running-head">${escapeHtml(side === "verso" ? plan.config.title : options.section)}</div>`
+    : "";
   const pageNumberHtml = options.showNumber === false ? "" : `<div class="book-folio">${pageNumber}</div>`;
   return `
     <article class="${classes}" data-book-page="${pageNumber}">
-      <span class="book-edge-accent" aria-hidden="true"></span>
       ${runningHead}
       ${content}
       ${pageNumberHtml}
@@ -673,16 +662,17 @@ function renderBookPage(plan, pageNumber, content, options = {}) {
 }
 
 function renderTitlePage(plan) {
+  const { title, subtitle, series, volume, author, imprint } = plan.config;
+  const dense = title.length > 65 || title.length + subtitle.length + series.length + author.length + imprint.length > 285;
   return `
-    <div class="book-title-page">
-      <div class="book-kicker">${escapeHtml(plan.config.series)} · Volume ${plan.config.volume}</div>
-      <div class="book-zaney-mark"><span>Zaney</span><strong>Word</strong></div>
-      <h1>${escapeHtml(plan.config.title)}</h1>
-      <p>${escapeHtml(plan.config.subtitle)}</p>
-      <div class="book-title-rule"><i></i><i></i><i></i></div>
-      <div class="book-author">Created by ${escapeHtml(plan.config.author)}</div>
-      <small>${escapeHtml(plan.config.imprint)}</small>
-      <div class="book-edition-mark">Original puzzle collection · ${plan.puzzles.length} games</div>
+    <div class="book-title-page${dense ? " book-title-dense" : ""}">
+      <div class="book-title-block">
+        <p class="book-kicker">${escapeHtml(series)}<br />Volume ${volume}</p>
+        <h1>${escapeHtml(title)}</h1>
+        <p class="book-subtitle">${escapeHtml(subtitle)}</p>
+        <p class="book-author">${escapeHtml(author)}</p>
+      </div>
+      <div class="book-imprint">${escapeHtml(imprint)}</div>
     </div>
   `;
 }
@@ -690,144 +680,126 @@ function renderTitlePage(plan) {
 function renderLegalPage(plan) {
   const year = new Date(plan.createdAt).getFullYear();
   return `
-    <div class="book-front-copy book-legal-page">
+    <div class="book-legal-page">
       <div>
-        <div class="book-zaney-mark compact"><span>Zaney</span><strong>Word</strong></div>
-        <h2>Publication details</h2>
-      </div>
-      <div class="legal-copy">
-        <p><strong>${escapeHtml(plan.config.title)}</strong></p>
-        <p>${escapeHtml(plan.config.series)}, Volume ${plan.config.volume}</p>
+        <p class="legal-title">${escapeHtml(plan.config.title)}</p>
         <p>Copyright © ${year} ${escapeHtml(plan.config.author)}. All rights reserved.</p>
         <p>Published by ${escapeHtml(plan.config.imprint)}.</p>
         <p>No part of this book may be reproduced or distributed without permission, except brief quotations used in reviews.</p>
-        <p>Each puzzle in this edition was generated and validated by the Zaney Word engine. Puzzle register: <strong>${escapeHtml(plan.bookKey)}</strong>.</p>
-        <p>ISBN: ______________________________</p>
-        <p>Printed in: _________________________</p>
       </div>
-      <div class="legal-note">This interior is independently produced and is not affiliated with or endorsed by Amazon.</div>
     </div>
   `;
 }
 
-function renderGuideExample(type) {
-  const path = new Map(type.guide.example.path.map(([row, col], index) => [`${row},${col}`, index]));
-  const finalIndex = type.guide.example.path.length - 1;
+function renderGuideExample({ word, grid, path, caption }) {
+  const example = {
+    size: grid.length,
+    grid: grid.map((row) => [...row]),
+    words: [{ path: path.map(([row, col]) => ({ row, col })) }],
+  };
   return `
     <figure class="book-guide-example">
-      <div class="book-guide-example-head">
-        <span>Worked example</span>
-        <strong>Find ${escapeHtml(type.guide.example.word)}</strong>
-      </div>
-      <div class="book-guide-grid" style="--guide-grid-size:${type.guide.example.grid.length}" aria-label="Example grid showing ${escapeHtml(type.guide.example.word)}">
-        ${type.guide.example.grid
-          .map((row, rowIndex) => [...row].map((letter, colIndex) => {
-            const pathIndex = path.get(`${rowIndex},${colIndex}`);
-            const classes = [
-              pathIndex !== undefined ? "is-example-answer" : "",
-              pathIndex === 0 ? "is-example-start" : "",
-              pathIndex === finalIndex ? "is-example-finish" : "",
-            ].filter(Boolean).join(" ");
-            return `<span class="${classes}">${letter}</span>`;
-          }).join(""))
-          .join("")}
-      </div>
-      <figcaption>${escapeHtml(type.guide.example.caption)}</figcaption>
+      <div class="book-guide-example-head">Example · ${escapeHtml(word)}</div>
+      ${renderPrintGrid(example, true)}
+      <figcaption>${escapeHtml(caption)}</figcaption>
     </figure>
   `;
 }
 
-function renderTypeGuidePage(plan, typeKey, guideNumber) {
+function renderTypeGuidePage(typeKey) {
   const type = BOOK_TYPES[typeKey];
   return `
-    <div class="book-front-copy book-type-instructions">
-      <span class="book-section-label">How to play · ${guideNumber} of ${plan.config.types.length}</span>
+    <div class="book-front-copy">
+      <span class="book-section-label">How to play</span>
       <h2>${escapeHtml(type.label)}</h2>
       <p class="book-lede">${escapeHtml(type.guide.overview)}</p>
       <div class="book-guide-layout">
-        <div class="book-guide-rules">
-          <h3>Rules</h3>
-          <ol class="book-steps">
-            ${type.guide.rules.map((rule) => `<li><span>${escapeHtml(rule)}</span></li>`).join("")}
-          </ol>
-        </div>
-        ${renderGuideExample(type)}
+        <ol class="book-steps">
+          ${type.guide.rules.map((rule) => `<li>${escapeHtml(rule)}</li>`).join("")}
+        </ol>
+        ${renderGuideExample(type.guide.example)}
       </div>
-      <p class="book-guide-tip"><strong>Zaney tip</strong><span>${escapeHtml(type.guide.tip)}</span></p>
+      <p class="book-guide-tip"><strong>Tip.</strong> ${escapeHtml(type.guide.tip)}</p>
     </div>
   `;
 }
 
-function renderCollectionPage(plan) {
-  const typeCounts = countBy(plan.puzzles, (puzzle) => puzzle.typeKey);
-  const themeCounts = countBy(plan.puzzles, (puzzle) => puzzle.themeKey);
+function renderContentsPage(plan) {
+  const firstPuzzle = plan.pages.frontMatterPages + 1;
+  const firstSolution = firstPuzzle + plan.puzzles.length + plan.pages.sectionSpacerPages;
+  const guides = plan.config.types.map((key, index) => [BOOK_TYPES[key].label, 4 + index]);
+  const topics = [...new Set(plan.puzzles.map((puzzle) => puzzle.themeLabel))].sort((a, b) => a.localeCompare(b));
+  const contentsLine = ([label, page]) => `<li><span>${escapeHtml(label)}</span><i aria-hidden="true"></i><span>${page}</span></li>`;
   return `
-    <div class="book-front-copy">
-      <span class="book-section-label">Collection map</span>
-      <h2>${plan.puzzles.length} original puzzles</h2>
-      <p class="book-lede">This volume has passed the finishability check and the cross-book no-repeat guard.</p>
-      <div class="book-count-grid">
+    <div class="book-front-copy book-contents">
+      <h2>Contents</h2>
+      <div class="book-contents-sections">
         <section>
-          <h3>By style</h3>
-          ${Object.entries(typeCounts)
-            .map(([key, count]) => `<p><span>${escapeHtml(BOOK_TYPES[key].label)}</span><strong>${count}</strong></p>`)
-            .join("")}
+          <h3 class="book-section-label">How to play</h3>
+          <ul class="book-contents-list">${guides.map(contentsLine).join("")}</ul>
         </section>
-        <section>
-          <h3>By theme</h3>
-          <div class="book-theme-index">
-            ${Object.entries(themeCounts)
-              .map(([key, count]) => `<p><span>${escapeHtml(THEMES[key].label)}</span><strong>${count}</strong></p>`)
-              .join("")}
-          </div>
-        </section>
+        <ul class="book-contents-list book-contents-main">
+          ${[[`Puzzles 1-${plan.puzzles.length}`, firstPuzzle], ["Solutions", firstSolution]].map(contentsLine).join("")}
+        </ul>
       </div>
-      <div class="book-audit-stamp"><strong>NO REPEATS</strong><span>${plan.puzzles.length} unique fingerprints · ${plan.repeatCheck.comparedAgainstPuzzles} earlier puzzles checked</span></div>
+      <section class="book-topics">
+        <h3 class="book-section-label">Topics in this volume</h3>
+        <ul>${topics.map((topic) => `<li>${escapeHtml(topic)}</li>`).join("")}</ul>
+      </section>
     </div>
   `;
+}
+
+// Join adjacent letters with equal directions into one rounded highlight.
+function renderWordTrace(path, size, bonus = false) {
+  const segments = [];
+  let start = path[0];
+  for (let index = 1; index < path.length; index += 1) {
+    const end = path[index];
+    const previous = path[index - 1];
+    const next = path[index + 1];
+    const dx = end.col - previous.col;
+    const dy = end.row - previous.row;
+    if (next && next.col - end.col === dx && next.row - end.row === dy) continue;
+    const x = ((start.col + 0.5) / size) * 100;
+    const y = ((start.row + 0.5) / size) * 100;
+    const length = (Math.hypot(end.col - start.col, end.row - start.row) / size) * 100;
+    const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+    segments.push(`<i style="--trace-x:${x}%;--trace-y:${y}%;--trace-length:${length}%;--trace-angle:${angle}deg"></i>`);
+    start = end;
+  }
+  return `<span class="word-trace${bonus ? " word-trace-bonus" : ""}">${segments.join("")}</span>`;
 }
 
 function renderPrintGrid(puzzle, solution = false) {
-  const answerCells = new Set();
-  const bonusCells = new Set();
-  if (solution) {
-    puzzle.words.forEach((entry) => entry.path.forEach(({ row, col }) => answerCells.add(`${row},${col}`)));
-    puzzle.bonus?.path.forEach(({ row, col }) => bonusCells.add(`${row},${col}`));
-  }
+  const traces = solution
+    ? `<div class="word-traces" aria-hidden="true">${puzzle.words.map(({ path }) => renderWordTrace(path, puzzle.size)).join("")}${puzzle.bonus ? renderWordTrace(puzzle.bonus.path, puzzle.size, true) : ""}</div>`
+    : "";
   return `
     <div class="print-letter-grid ${solution ? "solution-grid" : ""}" style="--print-grid-size:${puzzle.size}">
-      ${puzzle.grid
-        .map((row, rowIndex) => row
-          .map((letter, colIndex) => {
-            const key = `${rowIndex},${colIndex}`;
-            const classes = [answerCells.has(key) ? "is-answer" : "", bonusCells.has(key) ? "is-bonus" : ""]
-              .filter(Boolean)
-              .join(" ");
-            return `<span class="${classes}">${letter.toUpperCase()}</span>`;
-          })
-          .join(""))
-        .join("")}
+      ${traces}
+      ${puzzle.grid.flat().map((letter) => `<span>${letter.toUpperCase()}</span>`).join("")}
     </div>
   `;
 }
 
-function renderPuzzlePage(plan, puzzle) {
+function renderPuzzlePage(puzzle) {
+  const words = puzzle.words.map(({ label }) => label).sort();
   return `
     <div class="print-puzzle">
       <header class="print-puzzle-head">
-        <div><span>Puzzle ${String(puzzle.number).padStart(2, "0")}</span><h2>${escapeHtml(puzzle.themeLabel)} Search</h2></div>
-        <strong>${escapeHtml(puzzle.typeLabel)}</strong>
+        <div class="print-puzzle-meta"><span>Puzzle ${puzzle.number}</span><span>${escapeHtml(puzzle.typeLabel)}</span></div>
+        <h2>${escapeHtml(puzzle.themeLabel)}</h2>
+        <p class="print-instruction">${escapeHtml(puzzle.typeInstruction)}</p>
       </header>
-      <p class="print-instruction">${escapeHtml(puzzle.typeInstruction)}</p>
-      ${renderPrintGrid(puzzle)}
+      <div class="puzzle-board">${renderPrintGrid(puzzle)}</div>
       <div class="print-word-panel">
         <h3>Words to find</h3>
-        <div class="print-word-list">
-          ${puzzle.words.map((entry) => `<span>${entry.label}</span>`).join("")}
-        </div>
-        ${puzzle.bonus ? `<p>Bonus hunt: one hidden ${puzzle.bonus.word.length}-letter word</p>` : ""}
+        <ul class="print-word-list">
+          ${words.map((word) => `<li>${escapeHtml(word)}</li>`).join("")}
+        </ul>
+        ${puzzle.bonus ? `<p><strong>Bonus.</strong> Find one unlisted ${puzzle.bonus.word.length}-letter word.</p>` : ""}
       </div>
-      <div class="print-puzzle-id">Puzzle proof ${puzzle.fingerprint}</div>
     </div>
   `;
 }
@@ -835,10 +807,9 @@ function renderPuzzlePage(plan, puzzle) {
 function renderSolutionTile(puzzle) {
   return `
     <section class="solution-tile">
-      <header><strong>${puzzle.number}. ${escapeHtml(puzzle.themeLabel)}</strong><span>${escapeHtml(BOOK_TYPES[puzzle.typeKey].shortLabel)}</span></header>
+      <h3>${puzzle.number}. ${escapeHtml(puzzle.themeLabel)}</h3>
       ${renderPrintGrid(puzzle, true)}
-      <p>${puzzle.words.map((entry) => entry.label).join(" · ")}</p>
-      ${puzzle.bonus ? `<small>Bonus: <strong>${puzzle.bonus.label}</strong></small>` : ""}
+      ${puzzle.bonus ? `<p>Bonus · <strong>${escapeHtml(puzzle.bonus.label)}</strong></p>` : ""}
     </section>
   `;
 }
@@ -846,47 +817,49 @@ function renderSolutionTile(puzzle) {
 function renderBookPages(plan) {
   const pages = [];
   let pageNumber = 1;
-  pages.push(renderBookPage(plan, pageNumber++, renderTitlePage(plan), { className: "front-page title-book-page", runningHead: false, showNumber: false }));
-  pages.push(renderBookPage(plan, pageNumber++, renderLegalPage(plan), { className: "front-page legal-book-page", runningHead: false, showNumber: false }));
-  plan.config.types.forEach((typeKey, index) => {
-    pages.push(renderBookPage(plan, pageNumber++, renderTypeGuidePage(plan, typeKey, index + 1), { className: `front-page howto-book-page type-guide-${typeKey}` }));
+  pages.push(renderBookPage(plan, pageNumber++, renderTitlePage(plan), { showNumber: false }));
+  pages.push(renderBookPage(plan, pageNumber++, renderLegalPage(plan), { showNumber: false }));
+  pages.push(renderBookPage(plan, pageNumber++, renderContentsPage(plan), { className: "contents-book-page" }));
+  plan.config.types.forEach((typeKey) => {
+    pages.push(renderBookPage(plan, pageNumber++, renderTypeGuidePage(typeKey), { className: `howto-book-page type-guide-${typeKey}` }));
   });
-  pages.push(renderBookPage(plan, pageNumber++, renderCollectionPage(plan), { className: "front-page collection-book-page" }));
 
   for (const puzzle of plan.puzzles) {
-    pages.push(renderBookPage(plan, pageNumber++, renderPuzzlePage(plan, puzzle), { className: "puzzle-page" }));
+    pages.push(renderBookPage(plan, pageNumber++, renderPuzzlePage(puzzle), { className: "puzzle-page", section: "Puzzles" }));
   }
 
   for (let index = 0; index < plan.pages.sectionSpacerPages; index += 1) {
-    pages.push(renderBookPage(plan, pageNumber++, `<div class="intentional-blank">This page intentionally left blank.</div>`, { runningHead: false, showNumber: false }));
+    pages.push(renderBookPage(plan, pageNumber++, "", { showNumber: false }));
   }
 
   pages.push(
     renderBookPage(
       plan,
       pageNumber++,
-      `<div class="solution-divider"><span>Check your trail</span><h2>Solutions</h2><p>Shaded letters show the listed answers. The darker path reveals each bonus word.</p></div>`,
-      { className: "solution-divider-page", runningHead: false },
+      `<div class="solution-divider"><h2>Solutions</h2><p>Follow the marked paths to check your answers. The darker path marks the bonus word.</p></div>`,
+      { className: "solution-divider-page" },
     ),
   );
 
   for (let index = 0; index < plan.puzzles.length; index += plan.pages.solutionsPerPage) {
     const chunk = plan.puzzles.slice(index, index + plan.pages.solutionsPerPage);
+    const first = chunk[0].number;
+    const range = chunk.length === 1 ? first : `${first}-${chunk.at(-1).number}`;
     pages.push(
       renderBookPage(
         plan,
         pageNumber++,
-        `<div class="solutions-page"><h2>Solutions ${chunk[0].number}-${chunk[chunk.length - 1].number}</h2><div class="solution-grid-layout count-${plan.pages.solutionsPerPage}">${chunk.map(renderSolutionTile).join("")}</div></div>`,
-        { className: "solutions-book-page" },
+        `<div class="solutions-page"><h2>${chunk.length === 1 ? "Solution" : "Solutions"} ${range}</h2><div class="solution-grid-layout count-${plan.pages.solutionsPerPage}">${chunk.map(renderSolutionTile).join("")}</div></div>`,
+        { className: "solutions-book-page", section: "Answer key" },
       ),
     );
   }
 
   for (let index = 0; index < plan.pages.paddingPages; index += 1) {
     const notes = index === 0
-      ? `<div class="notes-page"><span class="book-section-label">Zaney notes</span><h2>Favourite finds</h2>${Array.from({ length: 12 }, () => "<i></i>").join("")}</div>`
-      : `<div class="intentional-blank">This page intentionally left blank.</div>`;
-    pages.push(renderBookPage(plan, pageNumber++, notes, { runningHead: false, showNumber: index === 0 }));
+      ? `<div class="notes-page"><h2>Notes</h2>${Array.from({ length: 10 }, () => "<i></i>").join("")}</div>`
+      : "";
+    pages.push(renderBookPage(plan, pageNumber++, notes, { showNumber: index === 0 }));
   }
 
   if (pages.length !== plan.pages.pageCount) {
@@ -998,9 +971,7 @@ function renderBookStudio() {
     `--book-outside:${bookPlan.pages.margins.outside}in`,
     `--book-top:${bookPlan.pages.margins.top}in`,
     `--book-bottom:${bookPlan.pages.margins.bottom}in`,
-    `--book-bleed-top:${bookPlan.pages.bleed.top}in`,
     `--book-bleed-bottom:${bookPlan.pages.bleed.bottom}in`,
-    `--book-bleed-outside:${bookPlan.pages.bleed.outside}in`,
     ...Object.entries(bookPalette(bookPlan)).map(([key, value]) => `--book-${key}:${value}`),
   ].join(";");
 
