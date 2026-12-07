@@ -1,5 +1,6 @@
 import {
   PUZZLES_PER_THEME,
+  PUZZLE_DIFFICULTIES,
   THEMES,
   dayNumber,
   generatePuzzle,
@@ -8,8 +9,9 @@ import {
   themeKeys,
   todayId,
   validatePuzzle,
-} from "./data/search-engine.js?v=book-engine-1.3.0";
+} from "./data/search-engine.js?v=book-studio-8";
 import {
+  BOOK_DIFFICULTY_OPTIONS,
   BOOK_TYPES,
   BRAND_STYLES,
   DEFAULT_BOOK_CONFIG,
@@ -20,7 +22,7 @@ import {
   registryEntryFromManifest,
   slugify,
   upsertRegistryEntry,
-} from "./data/book-engine.js?v=book-studio-6";
+} from "./data/book-engine.js?v=book-studio-8";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -553,7 +555,7 @@ function renderIllustration(themeKey, unlocked) {
     garden: `<path d="M91 112V69"/><circle cx="91" cy="58" r="15"/><circle cx="73" cy="64" r="15"/><circle cx="109" cy="64" r="15"/><path d="M39 114c13-29 33-35 57-18M98 101c19-22 38-22 57 0"/>`,
     city: `<path d="M30 113V58h28v55M72 113V34h34v79M119 113V70h33v43"/><path d="M80 49h8M96 49h8M80 69h8M96 69h8M39 74h8M128 85h8"/>`,
     kitchen: `<path d="M48 95h89l-12 19H60z"/><path d="M69 78c-12-20 4-25-1-43M94 78c-12-20 4-25-1-43M119 78c-12-20 4-25-1-43"/><path d="M37 83h111"/>`,
-  }[themeKey];
+  }[themeKey] || `<path d="M49 93V41h86v52zM43 93h98M65 58h54M65 70h54M65 82h36"/>`;
 
   return `
     <svg class="theme-art ${locked}" viewBox="0 0 184 132" role="img" aria-label="${unlocked ? "Unlocked scene" : "Locked scene"}">
@@ -729,6 +731,14 @@ function renderContentsPage(plan) {
   const firstSolution = firstPuzzle + plan.puzzles.length + plan.pages.sectionSpacerPages;
   const guides = plan.config.types.map((key, index) => [BOOK_TYPES[key].label, 4 + index]);
   const topics = [...new Set(plan.puzzles.map((puzzle) => puzzle.themeLabel))].sort((a, b) => a.localeCompare(b));
+  const puzzleSections = [[`Puzzles 1-${plan.puzzles.length}`, firstPuzzle]];
+  if (plan.config.difficulty === "ascending") {
+    puzzleSections.length = 0;
+    for (const [index, puzzle] of plan.puzzles.entries()) {
+      if (puzzle.difficulty === plan.puzzles[index - 1]?.difficulty) continue;
+      puzzleSections.push([`${PUZZLE_DIFFICULTIES[puzzle.difficulty].label} puzzles`, firstPuzzle + index]);
+    }
+  }
   const contentsLine = ([label, page]) => `<li><span>${escapeHtml(label)}</span><i aria-hidden="true"></i><span>${page}</span></li>`;
   return `
     <div class="book-front-copy book-contents">
@@ -739,7 +749,7 @@ function renderContentsPage(plan) {
           <ul class="book-contents-list">${guides.map(contentsLine).join("")}</ul>
         </section>
         <ul class="book-contents-list book-contents-main">
-          ${[[`Puzzles 1-${plan.puzzles.length}`, firstPuzzle], ["Solutions", firstSolution]].map(contentsLine).join("")}
+          ${[...puzzleSections, ["Solutions", firstSolution]].map(contentsLine).join("")}
         </ul>
       </div>
       <section class="book-topics">
@@ -785,10 +795,11 @@ function renderPrintGrid(puzzle, solution = false) {
 
 function renderPuzzlePage(puzzle) {
   const words = puzzle.words.map(({ label }) => label).sort();
+  const difficulty = PUZZLE_DIFFICULTIES[puzzle.difficulty]?.label;
   return `
     <div class="print-puzzle">
       <header class="print-puzzle-head">
-        <div class="print-puzzle-meta"><span>Puzzle ${puzzle.number}</span><span>${escapeHtml(puzzle.typeLabel)}</span></div>
+        <div class="print-puzzle-meta"><span>Puzzle ${puzzle.number}</span><span>${escapeHtml(puzzle.typeLabel)}${difficulty ? ` · ${difficulty}` : ""}</span></div>
         <h2>${escapeHtml(puzzle.themeLabel)}</h2>
         <p class="print-instruction">${escapeHtml(puzzle.typeInstruction)}</p>
       </header>
@@ -964,6 +975,7 @@ function renderBookStudio() {
   }
   updateBookPageStyle(bookPlan);
   const config = bookPlan.config;
+  const topics = Object.entries(THEMES).sort(([, a], [, b]) => a.label.localeCompare(b.label));
   const style = [
     `--book-width:${bookPlan.pages.paper.width}in`,
     `--book-height:${bookPlan.pages.paper.height}in`,
@@ -1016,15 +1028,25 @@ function renderBookStudio() {
             <fieldset>
               <legend>Puzzle styles</legend>
               <div class="book-check-grid type-checks">
-                ${Object.entries(BOOK_TYPES).map(([key, type]) => `<label><input type="checkbox" name="types" value="${key}" ${config.types.includes(key) ? "checked" : ""}/><span><strong>${type.label}</strong><small>${type.size} x ${type.size} · ${type.wordCount} words</small></span></label>`).join("")}
+                ${Object.entries(BOOK_TYPES).map(([key, type]) => `<label><input type="checkbox" name="types" value="${key}" ${config.types.includes(key) ? "checked" : ""}/><span>${type.label}</span></label>`).join("")}
               </div>
+              <label><span>Difficulty</span><select name="difficulty" aria-describedby="book-difficulty-help">${Object.entries(BOOK_DIFFICULTY_OPTIONS).map(([key, option]) => `<option value="${key}" ${config.difficulty === key ? "selected" : ""}>${option.label}</option>`).join("")}</select></label>
+              <p class="book-field-help" id="book-difficulty-help">${BOOK_DIFFICULTY_OPTIONS[config.difficulty].description}</p>
             </fieldset>
 
             <fieldset>
-              <legend>Themes · ${themeKeys().length} topics</legend>
-              <div class="book-check-grid theme-checks">
-                ${themeKeys().map((key) => `<label><input type="checkbox" name="themes" value="${key}" ${config.themes.includes(key) ? "checked" : ""}/><span>${THEMES[key].label}</span></label>`).join("")}
+              <legend>Topics · ${topics.length}</legend>
+              <label><span>Search topics</span><input type="search" id="book-topic-search" autocomplete="off" /></label>
+              <div class="book-topic-controls">
+                <button type="button" data-select-topics="all">Select all</button>
+                <button type="button" data-select-topics="none">Clear</button>
+                <span id="book-topic-count" aria-live="polite">${config.themes.length} selected</span>
               </div>
+              <div class="book-check-grid theme-checks">
+                ${topics.map(([key, topic]) => `<label data-topic><input type="checkbox" name="themes" value="${key}" ${config.themes.includes(key) ? "checked" : ""}/><span>${escapeHtml(topic.label)}</span></label>`).join("")}
+              </div>
+              <p class="book-field-help" id="book-topic-empty" hidden>No matching topics.</p>
+              <p class="book-field-help">Choose at least as many puzzles as topics to include every selection.</p>
             </fieldset>
             <button class="primary book-build-button" type="submit">Build fresh interior</button>
           </form>
@@ -1144,7 +1166,13 @@ function bindEvents() {
   if (copy) copy.addEventListener("click", copyPuzzleJson);
 
   const bookForm = $("#book-form");
-  if (bookForm) bookForm.addEventListener("submit", handleBookBuild);
+  if (bookForm) {
+    bookForm.addEventListener("submit", handleBookBuild);
+    bookForm.elements.difficulty.addEventListener("change", (event) => {
+      $("#book-difficulty-help").textContent = BOOK_DIFFICULTY_OPTIONS[event.target.value].description;
+    });
+    bindBookTopicControls(bookForm);
+  }
 
   const exportBookButton = $("[data-action='export-book']");
   if (exportBookButton) exportBookButton.addEventListener("click", exportBookPdf);
@@ -1163,6 +1191,27 @@ function bindEvents() {
 
   $$('[data-open-book]').forEach((button) => button.addEventListener("click", () => openLibraryBook(button.dataset.openBook)));
   $$('[data-duplicate-book]').forEach((button) => button.addEventListener("click", () => duplicateLibraryBook(button.dataset.duplicateBook)));
+}
+
+function bindBookTopicControls(form) {
+  const items = $$("[data-topic]", form);
+  const boxes = $$('[name="themes"]', form);
+  const count = $("#book-topic-count", form);
+  const updateCount = () => {
+    count.textContent = `${boxes.filter((box) => box.checked).length} selected`;
+  };
+  $("#book-topic-search", form).addEventListener("input", (event) => {
+    const query = event.target.value.trim().toLowerCase();
+    for (const item of items) item.hidden = !item.textContent.toLowerCase().includes(query);
+    $("#book-topic-empty", form).hidden = items.some((item) => !item.hidden);
+  });
+  for (const box of boxes) box.addEventListener("change", updateCount);
+  for (const button of $$("[data-select-topics]", form)) {
+    button.addEventListener("click", () => {
+      for (const box of boxes) box.checked = button.dataset.selectTopics === "all";
+      updateCount();
+    });
+  }
 }
 
 function cellFromEvent(event) {
@@ -1247,6 +1296,8 @@ async function copyPuzzleJson() {
 
 function bookConfigFromForm(formNode) {
   const form = new FormData(formNode);
+  const selectedTopics = new Set(form.getAll("themes"));
+  const topicOrder = new Set([...bookPlan.config.themes, ...themeKeys()]);
   return {
     title: form.get("title"),
     subtitle: form.get("subtitle"),
@@ -1259,8 +1310,9 @@ function bookConfigFromForm(formNode) {
     ink: form.get("ink"),
     brand: form.get("brand"),
     puzzleCount: form.get("puzzleCount"),
+    difficulty: form.get("difficulty"),
     types: form.getAll("types"),
-    themes: form.getAll("themes"),
+    themes: [...topicOrder].filter((key) => selectedTopics.has(key)),
   };
 }
 
@@ -1269,7 +1321,9 @@ function handleBookBuild(event) {
   const status = $(".book-status");
   try {
     if (status) status.textContent = "Building and validating a fresh interior…";
-    bookPlan = createBookPlan(bookConfigFromForm(event.currentTarget), bookRegistry);
+    const config = bookConfigFromForm(event.currentTarget);
+    if (!config.themes.length) throw new Error("Select at least one topic.");
+    bookPlan = createBookPlan(config, bookRegistry);
     activeBookKey = bookRegistry.some((entry) => entry.bookKey === bookPlan.bookKey) ? bookPlan.bookKey : null;
     render();
     $(".book-preview-frame")?.scrollIntoView({ behavior: "smooth", block: "start" });

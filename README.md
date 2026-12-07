@@ -6,8 +6,8 @@ Zaney Word Book Studio is a static, Vercel-ready interface for building no-repea
 
 - Book Studio as the primary interface at the root URL
 - Daily Classic, Relaxed Search, Timed Challenge, and Zaney Twist book formats
-- 16,800 generated puzzle slots across 24 illustrated topics
-- Longer answer words up to 14 letters, with longer-word coverage built into every generated puzzle
+- 33,600 generated puzzle slots across 48 topics
+- Longer answer words up to 14 letters, with shorter word limits for easier print puzzles
 - Validation tooling that checks every advertised puzzle is finishable
 - Hidden bonus word in every puzzle
 - Shareable results through the native share sheet or clipboard fallback
@@ -48,7 +48,8 @@ Open the site root—or `#book-exporter`—to create a paperback interior using 
 - Save books into the library, reopen them for editing, or duplicate a volume to start the next all-new installment.
 - Include any mix of Daily Classic, Relaxed Search, Timed Challenge, and Zaney Twist puzzles.
 - Give every selected puzzle variation its own front-matter how-to page, complete with rules, a highlighted example grid, and a solving tip.
-- Include any combination of 24 topics, from oceans and gardens to dinosaurs, mythology, science, theatre, technology, and mysteries.
+- Search and select from 48 topics, including birdwatching, trains, baking, board games, and world capitals.
+- Set a fixed difficulty from Easy to Expert, interleave levels with Mixed, or use Ascending to progress from Easy to Expert. Original settings retain each puzzle style's established grid and word count.
 - Generate 20 to 120 puzzles per volume.
 - Choose from all 16 standard KDP paperback trim presets, from 5 x 8 in through A4, including portrait, square, and landscape formats.
 - Export either no-bleed pages at the finished trim size or full-size bleed pages with a deliberately blank 0.125 in outside extension and blank 0.125 in top and bottom extensions; all printable content remains inside the finished trim safety zone.

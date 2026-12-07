@@ -1,3 +1,5 @@
+import { EXTRA_TOPICS } from "./extra-topics.js?v=book-studio-8";
+
 export const PUZZLES_PER_THEME = 700;
 
 export const THEMES = {
@@ -417,6 +419,7 @@ export const THEMES = {
     ],
     bonus: ["lookingglass", "mastermind", "breakthrough", "secretpassage", "sleuthing", "conclusion"],
   },
+  ...EXTRA_TOPICS,
 };
 
 const LETTERS = "etaoinshrdlucmfwypvbgkqjxz";
@@ -436,6 +439,13 @@ const CARDINALS = [
   [1, 0],
   [0, -1],
 ];
+
+export const PUZZLE_DIFFICULTIES = {
+  easy: { label: "Easy", size: 10, wordCount: 6, maxLength: 8, longWords: 0, directions: [[0, 1], [1, 0]], twistEvery: 0 },
+  medium: { label: "Medium", size: 11, wordCount: 7, maxLength: 10, longWords: 1, longMin: 9, directions: CARDINALS, twistEvery: 0 },
+  hard: { label: "Hard", size: 13, wordCount: 9, maxLength: 13, longWords: 2, directions: DIRECTIONS, twistEvery: 3 },
+  expert: { label: "Expert", size: 14, wordCount: 10, maxLength: 14, longWords: 3, directions: DIRECTIONS, twistEvery: 2 },
+};
 
 export function themeKeys() {
   return Object.keys(THEMES);
@@ -497,11 +507,15 @@ function shuffle(items, rng) {
     .map(({ item }) => item);
 }
 
-function pickThemeWords(theme, size, wordCount, mode, rng) {
-  const candidates = shuffle(normalizeWords(theme.words, size), rng);
-  const longerWords = candidates.filter((word) => word.length >= 10);
-  const longerTarget = mode === "timed" || mode === "twist" ? 2 : 1;
-  const selectedLonger = longerWords.slice(0, Math.min(longerTarget, longerWords.length));
+function pickThemeWords(theme, size, wordCount, mode, rng, difficulty) {
+  const candidates = shuffle(normalizeWords(theme.words, difficulty?.maxLength ?? size), rng);
+  const longerWords = candidates.filter((word) => word.length >= (difficulty?.longMin ?? 10));
+  const longerTarget = difficulty?.longWords ?? (mode === "timed" || mode === "twist" ? 2 : 1);
+  const selectedLonger = longerWords.slice(0, longerTarget);
+  if (difficulty && mode === "twist" && !selectedLonger.length) {
+    const bendable = candidates.find((word) => word.length >= 5);
+    if (bendable) selectedLonger.push(bendable);
+  }
   const selected = new Set(selectedLonger);
   return [...selectedLonger, ...candidates.filter((word) => !selected.has(word))].slice(0, wordCount);
 }
@@ -510,8 +524,8 @@ function inBounds(size, row, col) {
   return row >= 0 && row < size && col >= 0 && col < size;
 }
 
-function straightPath(size, word, rng) {
-  const [dr, dc] = choose(rng, DIRECTIONS);
+function straightPath(size, word, rng, directions = DIRECTIONS) {
+  const [dr, dc] = choose(rng, directions);
   const row = Math.floor(rng() * size);
   const col = Math.floor(rng() * size);
   const endRow = row + dr * (word.length - 1);
@@ -558,9 +572,9 @@ function writeWord(grid, word, path) {
   });
 }
 
-function placeWord(grid, entry, rng, useTwist) {
+function placeWord(grid, entry, rng, useTwist, directions) {
   for (let attempt = 0; attempt < 900; attempt += 1) {
-    const path = useTwist && attempt < 520 ? bentPath(grid.length, entry.word, rng) : straightPath(grid.length, entry.word, rng);
+    const path = useTwist && attempt < 520 ? bentPath(grid.length, entry.word, rng) : straightPath(grid.length, entry.word, rng, directions);
     if (path && canPlace(grid, entry.word, path)) {
       writeWord(grid, entry.word, path);
       return { ...entry, path, twist: path.some((cell, index) => index > 1 && directionChanged(path, index)) };
@@ -589,18 +603,23 @@ export function generatePuzzle(options = {}) {
   const autoTheme = keys[hashString(seed) % keys.length];
   const themeKey = options.theme && THEMES[options.theme] ? options.theme : autoTheme;
   const theme = THEMES[themeKey];
+  const difficulty = options.custom ? null : PUZZLE_DIFFICULTIES[options.difficulty];
   const customWords = options.custom?.words ? normalizeWords(options.custom.words, Number(options.custom.size) || 12) : null;
-  const size = Math.max(10, Math.min(14, Number(options.custom?.size || options.size || (mode === "timed" ? 13 : 12))));
-  const wordCount = Math.max(6, Math.min(10, Number(options.wordCount || (mode === "timed" ? 9 : 8))));
+  const size = difficulty?.size ?? Math.max(10, Math.min(14, Number(options.custom?.size || options.size || (mode === "timed" ? 13 : 12))));
+  const wordCount = difficulty?.wordCount ?? Math.max(6, Math.min(10, Number(options.wordCount || (mode === "timed" ? 9 : 8))));
   const rng = rngFrom(`${seed}:${themeKey}:pick`);
-  const picked = customWords?.slice(0, 10) || pickThemeWords(theme, size, wordCount, mode, rng);
+  const picked = customWords?.slice(0, 10) || pickThemeWords(theme, size, wordCount, mode, rng, difficulty);
   const customBonus = normalizeWords([options.custom?.bonus || ""], size)[0];
-  const bonusChoices = normalizeWords(theme.bonus, size).filter((word) => !picked.includes(word));
+  let bonusChoices = normalizeWords(theme.bonus, difficulty?.maxLength ?? size).filter((word) => !picked.includes(word));
+  if (difficulty && !bonusChoices.length) {
+    bonusChoices = normalizeWords(theme.words, difficulty.maxLength).filter((word) => !picked.includes(word));
+  }
   const bonusWord = customBonus && !picked.includes(customBonus) ? customBonus : choose(rng, bonusChoices);
   const entries = [
     ...picked.map((word, index) => ({ word, label: word.toUpperCase(), bonus: false, order: index })),
     ...(bonusWord ? [{ word: bonusWord, label: bonusWord.toUpperCase(), bonus: true, order: picked.length }] : []),
   ].sort((a, b) => b.word.length - a.word.length);
+  const firstBend = entries.find((entry) => !entry.bonus && entry.word.length >= 5);
 
   for (let retry = 0; retry < 35; retry += 1) {
     const placeRng = rngFrom(`${seed}:${themeKey}:place:${retry}`);
@@ -609,8 +628,10 @@ export function generatePuzzle(options = {}) {
     let failed = false;
 
     for (const entry of entries) {
-      const shouldTwist = mode === "twist" && (entry.bonus || entry.order % 3 === 0);
-      const placement = placeWord(grid, entry, placeRng, shouldTwist);
+      const shouldTwist = mode === "twist" && (difficulty
+        ? entry === firstBend || (difficulty.twistEvery > 0 && (entry.bonus || entry.order % difficulty.twistEvery === 0))
+        : entry.bonus || entry.order % 3 === 0);
+      const placement = placeWord(grid, entry, placeRng, shouldTwist, difficulty?.directions);
       if (!placement) {
         failed = true;
         break;
@@ -618,7 +639,7 @@ export function generatePuzzle(options = {}) {
       placed.push(placement);
     }
 
-    if (!failed) {
+    if (!failed && (!difficulty || mode !== "twist" || placed.some((entry) => !entry.bonus && entry.twist))) {
       const finalGrid = fillGrid(grid, placeRng);
       const words = placed
         .filter((entry) => !entry.bonus)

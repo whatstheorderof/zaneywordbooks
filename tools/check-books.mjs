@@ -9,6 +9,7 @@ import {
   upsertRegistryEntry,
   validateBookPlan,
 } from "../data/book-engine.js";
+import { PUZZLE_DIFFICULTIES, themeKeys } from "../data/search-engine.js";
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -28,6 +29,37 @@ assert(new Set(first.puzzles.map(canonicalPuzzleSignature)).size === first.puzzl
 assert(new Set(first.puzzles.map((puzzle) => puzzle.typeKey)).size === Object.keys(BOOK_TYPES).length, "The mixed book does not include every enabled puzzle style.");
 assert(first.pages.instructionPages === Object.keys(BOOK_TYPES).length, "The mixed book does not allocate one how-to page per style.");
 assert(first.pages.frontMatterPages === 3 + Object.keys(BOOK_TYPES).length, "The mixed book has the wrong front-matter page count.");
+assert(first.config.difficulty === "standard", "Books without a difficulty setting should keep their original generation settings.");
+
+const levels = Object.keys(PUZZLE_DIFFICULTIES);
+const ascending = createBookPlan({ difficulty: "ascending", puzzleCount: 61 });
+const ascendingLevels = ascending.puzzles.map(({ difficulty }) => difficulty);
+assert([...new Set(ascendingLevels)].join() === levels.join(), "Ascending must include all levels from Easy to Expert.");
+assert(ascendingLevels.every((level, index) => index === 0 || levels.indexOf(ascendingLevels[index - 1]) <= levels.indexOf(level)), "Ascending levels must never decrease.");
+assert(new Set(ascending.puzzles.map(({ themeKey }) => themeKey)).size === themeKeys().length, "The topic cycle should include all topics when there are enough puzzles.");
+const mixed = createBookPlan({ difficulty: "mixed", puzzleCount: 20 });
+for (let i = 0; i < mixed.puzzles.length; i += levels.length) {
+  assert(new Set(mixed.puzzles.slice(i, i + levels.length).map(({ difficulty }) => difficulty)).size === levels.length, "Mixed should distribute all levels throughout the book.");
+}
+assert(new Set(mixed.puzzles.filter(({ typeKey }) => typeKey === "daily").map(({ difficulty }) => difficulty)).size === levels.length, "Mixed difficulty should vary within a puzzle style.");
+
+for (const [difficulty, profile] of Object.entries(PUZZLE_DIFFICULTIES)) {
+  const plan = createBookPlan({ difficulty, puzzleCount: themeKeys().length, types: ["twist"] });
+  for (const puzzle of plan.puzzles) {
+    const entries = [...puzzle.words, puzzle.bonus];
+    assert(puzzle.size === profile.size && puzzle.words.length === profile.wordCount, `${difficulty} used the wrong grid or count.`);
+    assert(puzzle.bonus && entries.every(({ word }) => word.length <= profile.maxLength), `${puzzle.themeKey} lacks a suitable bonus or exceeds the difficulty word length.`);
+    assert(puzzle.words.filter(({ word }) => word.length >= (profile.longMin ?? 10)).length >= profile.longWords, `${puzzle.themeKey} needs more long words at ${difficulty} difficulty.`);
+    assert(puzzle.words.some(({ twist }) => twist), `${difficulty} should keep at least one bent answer in Twist.`);
+    assert(entries.filter(({ twist }) => !twist).every(({ path }) => profile.directions.some(([dr, dc]) =>
+      dr === path[1].row - path[0].row && dc === path[1].col - path[0].col)), `${difficulty} contains an invalid straight direction.`);
+  }
+}
+const difficultyManifest = manifestForPlan(ascending);
+assert(difficultyManifest.puzzles.map(({ difficulty }) => difficulty).join() === ascendingLevels.join(), "Manifest puzzle levels must match the book.");
+const recovered = registryEntryFromManifest(difficultyManifest);
+assert(recovered.config.difficulty === "ascending", "Manifest import must keep the selected difficulty.");
+assert(createBookPlan(recovered.config).puzzles.every(({ signature }, i) => signature === ascending.puzzles[i].signature), "Reopening a difficulty book should reproduce its puzzles.");
 
 for (const [key, type] of Object.entries(BOOK_TYPES)) {
   assert(type.guide?.rules?.length >= 4, `${key} is missing clear how-to rules.`);

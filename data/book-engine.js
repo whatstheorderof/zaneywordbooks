@@ -1,6 +1,18 @@
-import { THEMES, generatePuzzle, hashString, themeKeys, validatePuzzle } from "./search-engine.js?v=book-engine-1.3.0";
+import { PUZZLE_DIFFICULTIES, THEMES, generatePuzzle, hashString, themeKeys, validatePuzzle } from "./search-engine.js?v=book-studio-8";
 
-export const BOOK_ENGINE_VERSION = "1.3.0";
+export const BOOK_ENGINE_VERSION = "1.4.0";
+
+const difficultyLevels = Object.keys(PUZZLE_DIFFICULTIES);
+
+export const BOOK_DIFFICULTY_OPTIONS = {
+  standard: { label: "Original settings", description: "Each puzzle style uses its original grid and word list." },
+  easy: { label: "Easy", description: "10 × 10, 6 short words. Straight answers run right or down." },
+  medium: { label: "Medium", description: "11 × 11, 7 words. Straight answers can also run left or up." },
+  hard: { label: "Hard", description: "13 × 13, 9 words, including longer answers. Diagonals are in play." },
+  expert: { label: "Expert", description: "14 × 14, 10 words, more long answers, and more turns in Twist puzzles." },
+  mixed: { label: "Mixed", description: "Easy, Medium, Hard, and Expert puzzles are interleaved throughout the book." },
+  ascending: { label: "Ascending (Easy to Expert)", description: "Four sections in order from Easy through Expert." },
+};
 
 export const BOOK_TYPES = {
   daily: {
@@ -13,7 +25,7 @@ export const BOOK_TYPES = {
     guide: {
       overview: "Find the words listed below the grid. Each answer follows a straight line from its first letter to its last.",
       rules: [
-        "Look across rows, down columns and along diagonals.",
+        "Check the directions shown above each grid. Some puzzles include diagonals.",
         "Check both directions along each line.",
         "Circle each complete word and cross it off the list.",
         "Finish by finding the bonus word whose length is shown below the list.",
@@ -38,7 +50,7 @@ export const BOOK_TYPES = {
       overview: "A shorter list gives you time to work through the grid at your own pace.",
       rules: [
         "Find each listed word in one unbroken straight line.",
-        "Search across, down and diagonally. Read each line in either direction.",
+        "Use the directions shown above each grid.",
         "Cross off each word as you find it. There is no time limit.",
         "Try the hidden bonus word if you want an extra challenge.",
       ],
@@ -62,7 +74,7 @@ export const BOOK_TYPES = {
       overview: "See how many words you can find in eight minutes. If you prefer, solve the same grid at your own pace.",
       rules: [
         "Set an eight-minute timer before looking at the grid.",
-        "Find straight-line words in all eight directions, including backwards.",
+        "Look for straight-line answers in the directions shown above the grid.",
         "A listed word found before time expires counts as one point.",
         "Add one bonus point if you also uncover the hidden bonus word.",
       ],
@@ -85,7 +97,7 @@ export const BOOK_TYPES = {
     guide: {
       overview: "Some answers run straight. Others turn a single right-angle corner.",
       rules: [
-        "Straight words can still run in any of the classic eight directions.",
+        "Use the directions above the grid when looking for straight words.",
         "For a twist word, start along a row or column and turn once into a perpendicular row or column.",
         "Never skip a square or change direction more than once.",
         "Trace from the first letter to the last; the solution shows the complete bent path.",
@@ -163,6 +175,7 @@ export const DEFAULT_BOOK_CONFIG = {
   bleed: "none",
   trim: "8.5x11",
   puzzleCount: 60,
+  difficulty: "standard",
   types: Object.keys(BOOK_TYPES),
   themes: themeKeys(),
 };
@@ -192,6 +205,7 @@ export function normalizeBookConfig(input = {}) {
     imprint: String(config.imprint || DEFAULT_BOOK_CONFIG.imprint).trim().slice(0, 80),
     volume,
     puzzleCount,
+    difficulty: Object.hasOwn(BOOK_DIFFICULTY_OPTIONS, config.difficulty) ? config.difficulty : DEFAULT_BOOK_CONFIG.difficulty,
     types: types.length ? types : [...DEFAULT_BOOK_CONFIG.types],
     themes: themes.length ? themes : [...DEFAULT_BOOK_CONFIG.themes],
     brand: BRAND_STYLES[config.brand] ? config.brand : DEFAULT_BOOK_CONFIG.brand,
@@ -284,6 +298,31 @@ function selectionAt(items, bookKey, category, index) {
   return items[(offset + index) % items.length];
 }
 
+function difficultyAt(config, bookKey, index) {
+  if (config.difficulty === "ascending") {
+    return difficultyLevels[Math.floor(index * difficultyLevels.length / config.puzzleCount)];
+  }
+  if (config.difficulty === "mixed") {
+    const group = Math.floor(index / difficultyLevels.length);
+    const offset = (hashString(`${bookKey}:difficulty`) + group) % difficultyLevels.length;
+    return difficultyLevels[(offset + index) % difficultyLevels.length];
+  }
+  return config.difficulty;
+}
+
+function instructionsFor(type, difficulty) {
+  const straightInstruction = {
+    easy: "Straight answers read right or down.",
+    medium: "Straight answers run across rows or along columns in either direction.",
+    hard: "Straight answers can run in any direction, including diagonally.",
+    expert: "Straight answers can run in any direction, including diagonally.",
+  }[difficulty];
+  if (!straightInstruction) return type.instruction;
+  if (type.mode === "twist") return `${straightInstruction} Some answers turn one corner.`;
+  if (type.mode === "timed") return `${straightInstruction} Try an eight-minute timer.`;
+  return straightInstruction;
+}
+
 export function createBookPlan(input = {}, registry = []) {
   const config = normalizeBookConfig(input);
   const bookKey = bookKeyFor(config);
@@ -295,10 +334,12 @@ export function createBookPlan(input = {}, registry = []) {
     const typeKey = selectionAt(config.types, bookKey, "type", index);
     const themeKey = selectionAt(config.themes, bookKey, "theme", index);
     const type = BOOK_TYPES[typeKey];
+    const difficulty = difficultyAt(config, bookKey, index);
+    const seedSuffix = difficulty === "standard" ? "" : `-${difficulty}`;
     let accepted = null;
 
     for (let attempt = 0; attempt < 500; attempt += 1) {
-      const seed = `${bookKey}-${typeKey}-${themeKey}-${String(index + 1).padStart(3, "0")}-${attempt}`;
+      const seed = `${bookKey}-${typeKey}-${themeKey}-${String(index + 1).padStart(3, "0")}-${attempt}${seedSuffix}`;
       const puzzle = generatePuzzle({
         id: `${bookKey}-puzzle-${String(index + 1).padStart(3, "0")}`,
         mode: type.mode,
@@ -306,6 +347,7 @@ export function createBookPlan(input = {}, registry = []) {
         theme: themeKey,
         size: type.size,
         wordCount: type.wordCount,
+        difficulty,
       });
       const signature = canonicalPuzzleSignature(puzzle);
       if (!excluded.has(signature) && !current.has(signature)) {
@@ -314,7 +356,8 @@ export function createBookPlan(input = {}, registry = []) {
           number: index + 1,
           typeKey,
           typeLabel: type.label,
-          typeInstruction: type.instruction,
+          typeInstruction: instructionsFor(type, difficulty),
+          difficulty,
           fingerprint: puzzleFingerprint(puzzle),
           signature,
         };
@@ -424,6 +467,7 @@ export function manifestForPlan(plan) {
       seed: puzzle.seed,
       mode: puzzle.mode,
       type: puzzle.typeKey,
+      difficulty: puzzle.difficulty,
       theme: puzzle.themeKey,
       size: puzzle.size,
       fingerprint: puzzle.fingerprint,
