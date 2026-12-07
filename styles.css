@@ -1577,7 +1577,8 @@ pre {
   line-height: 1.4;
 }
 
-#book-form label[data-topic][hidden] {
+#book-form label[hidden],
+#book-form .book-check-grid label[hidden] {
   display: none;
 }
 
@@ -2378,6 +2379,27 @@ pre {
 
 .layout-landscape .solutions-page {
   --answer-grid: 2.76in;
+}
+
+.kids-book .puzzle-board .print-letter-grid {
+  --grid-letter-size: min(clamp(14pt, calc(var(--book-width) * 0.036), 22pt), calc((100cqh - 2px) * 0.88 / var(--print-grid-size)));
+}
+
+.kids-book.layout-landscape .puzzle-board .print-letter-grid {
+  --grid-letter-size: 14pt;
+}
+
+.kids-book .print-word-list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  font-size: clamp(12pt, calc(var(--book-width) * 0.025), 15pt);
+}
+
+.kids-book.layout-landscape .print-word-list {
+  font-size: 12pt;
+}
+
+.kids-book :is(.print-instruction, .print-word-panel p) {
+  font-size: 12pt;
 }
 
 .book-page .book-title-dense {

@@ -1,6 +1,7 @@
 import {
   BOOK_TYPES,
   TRIM_SIZES,
+  bookKeyFor,
   canonicalPuzzleSignature,
   createBookPlan,
   manifestForPlan,
@@ -9,7 +10,8 @@ import {
   upsertRegistryEntry,
   validateBookPlan,
 } from "../data/book-engine.js";
-import { PUZZLE_DIFFICULTIES, themeKeys } from "../data/search-engine.js";
+import { KIDS_AGE_BANDS, PUZZLE_DIFFICULTIES, themeKeys } from "../data/search-engine.js";
+import { KIDS_TOPICS } from "../data/kids-topics.js";
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -60,6 +62,32 @@ assert(difficultyManifest.puzzles.map(({ difficulty }) => difficulty).join() ===
 const recovered = registryEntryFromManifest(difficultyManifest);
 assert(recovered.config.difficulty === "ascending", "Manifest import must keep the selected difficulty.");
 assert(createBookPlan(recovered.config).puzzles.every(({ signature }, i) => signature === ascending.puzzles[i].signature), "Reopening a difficulty book should reproduce its puzzles.");
+
+for (const [ageBand, profile] of Object.entries(KIDS_AGE_BANDS)) {
+  const configs = {
+    audience: "kids", ageBand, puzzleCount: Object.keys(KIDS_TOPICS).length,
+    themes: ["literature", ...Object.keys(KIDS_TOPICS)], difficulty: "expert",
+  };
+  for (const style of profile.types) {
+    const plan = createBookPlan({ ...configs, types: [style, "timed"] });
+    assert(plan.bookKey !== bookKeyFor({ ...plan.config, audience: "general" }), "A kids edition must not replace the corresponding general book.");
+    assert(plan.config.types.join() === style, "Kids editions must filter out styles outside the age band.");
+    assert(new Set(plan.puzzles.map(({ themeKey }) => themeKey)).size === Object.keys(KIDS_TOPICS).length, "Kids editions must cycle through their topic catalogue.");
+    for (const puzzle of plan.puzzles) {
+      assert(Object.hasOwn(KIDS_TOPICS, puzzle.themeKey), "Kids editions must use dedicated topics.");
+      assert(puzzle.size === profile.size && puzzle.words.length === profile.wordCount, "Incorrect kids grid or word count.");
+      assert(Boolean(puzzle.bonus) === profile.bonus, "Incorrect kids bonus setting.");
+      const entries = [...puzzle.words, ...(puzzle.bonus ? [puzzle.bonus] : [])];
+      assert(entries.every(({ word }) => word.length >= profile.minLength && word.length <= profile.maxLength), "Words must fit the selected age band.");
+      assert(puzzle.words.some(({ twist }) => twist) === (style === "twist"), "Only kids Twist books should contain bends.");
+      assert(entries.filter(({ twist }) => !twist).every(({ path }) => profile.directions.some(([dr, dc]) =>
+        dr === path[1].row - path[0].row && dc === path[1].col - path[0].col)), "Straight paths must fit the kids age band.");
+    }
+    const restoredKids = registryEntryFromManifest(manifestForPlan(plan));
+    assert(restoredKids.config.audience === "kids" && restoredKids.config.ageBand === ageBand, "The manifest must restore the kids edition.");
+    assert(createBookPlan(restoredKids.config).puzzles.every(({ signature }, i) => signature === plan.puzzles[i].signature), "Reopening a kids book should reproduce its puzzles.");
+  }
+}
 
 for (const [key, type] of Object.entries(BOOK_TYPES)) {
   assert(type.guide?.rules?.length >= 4, `${key} is missing clear how-to rules.`);
@@ -156,5 +184,5 @@ assert(seriesRegistry.length === seriesVolumes, "The 12-volume library did not p
 assert(seriesSignatures.size === seriesVolumes * puzzlesPerVolume, "The 12-volume series contains duplicate puzzles.");
 
 console.log(
-  `OK: book engine validated ${seriesVolumes} no-repeat volumes (${seriesSignatures.size} puzzles), variation-specific how-to pages, blank bleed buffers, ${Object.keys(TRIM_SIZES).length} trims, and production manifests.`,
+  `OK: book engine validated ${seriesVolumes} no-repeat volumes (${seriesSignatures.size} puzzles), all kids age bands, how-to pages, blank bleed buffers, ${Object.keys(TRIM_SIZES).length} trims, and production manifests.`,
 );

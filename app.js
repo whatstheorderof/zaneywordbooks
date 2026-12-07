@@ -1,5 +1,6 @@
 import {
   PUZZLES_PER_THEME,
+  KIDS_AGE_BANDS,
   PUZZLE_DIFFICULTIES,
   THEMES,
   dayNumber,
@@ -9,7 +10,7 @@ import {
   themeKeys,
   todayId,
   validatePuzzle,
-} from "./data/search-engine.js?v=book-studio-8";
+} from "./data/search-engine.js?v=book-studio-10";
 import {
   BOOK_DIFFICULTY_OPTIONS,
   BOOK_TYPES,
@@ -22,7 +23,8 @@ import {
   registryEntryFromManifest,
   slugify,
   upsertRegistryEntry,
-} from "./data/book-engine.js?v=book-studio-8";
+} from "./data/book-engine.js?v=book-studio-10";
+import { KIDS_TOPICS } from "./data/kids-topics.js?v=book-studio-10";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -665,11 +667,12 @@ function renderBookPage(plan, pageNumber, content, options = {}) {
 
 function renderTitlePage(plan) {
   const { title, subtitle, series, volume, author, imprint } = plan.config;
+  const age = plan.config.audience === "kids" ? KIDS_AGE_BANDS[plan.config.ageBand].label : "";
   const dense = title.length > 65 || title.length + subtitle.length + series.length + author.length + imprint.length > 285;
   return `
     <div class="book-title-page${dense ? " book-title-dense" : ""}">
       <div class="book-title-block">
-        <p class="book-kicker">${escapeHtml(series)}<br />Volume ${volume}</p>
+        <p class="book-kicker">${escapeHtml(series)}<br />Volume ${volume}${age ? ` · ${age}` : ""}</p>
         <h1>${escapeHtml(title)}</h1>
         <p class="book-subtitle">${escapeHtml(subtitle)}</p>
         <p class="book-author">${escapeHtml(author)}</p>
@@ -708,20 +711,45 @@ function renderGuideExample({ word, grid, path, caption }) {
   `;
 }
 
-function renderTypeGuidePage(typeKey) {
+function kidsGuide(profile, typeKey) {
+  if (typeKey === "twist") {
+    return {
+      overview: "Some words turn a corner. Follow the letters without skipping any squares.",
+      rules: ["Find the first letter of a word.", "Move along a row or column. If the next letter is not ahead, look to either side.", "Draw a line through the word. It can turn once."],
+      example: BOOK_TYPES.twist.guide.example,
+      tip: "Some words go in a straight line. Check those first.",
+    };
+  }
+  return {
+    overview: profile.instruction,
+    rules: ["Pick a word from the list.", "Find its first letter. Follow the letters in order.", "Circle the word, then cross it off the list."],
+    example: {
+      word: "CAT",
+      grid: ["BIRD", "CATS", "MULE", "FROG"],
+      path: [[1, 0], [1, 1], [1, 2]],
+      caption: "Start at C. Read right to find CAT.",
+    },
+    tip: profile.bonus ? "After the list, try to find the hidden bonus word." : "Try looking across each row, one at a time.",
+  };
+}
+
+function renderTypeGuidePage(plan, typeKey) {
   const type = BOOK_TYPES[typeKey];
+  const profile = plan.config.audience === "kids" ? KIDS_AGE_BANDS[plan.config.ageBand] : null;
+  const guide = profile ? kidsGuide(profile, typeKey) : type.guide;
+  const label = profile && typeKey === "daily" ? "Word Search" : type.label;
   return `
     <div class="book-front-copy">
       <span class="book-section-label">How to play</span>
-      <h2>${escapeHtml(type.label)}</h2>
-      <p class="book-lede">${escapeHtml(type.guide.overview)}</p>
+      <h2>${escapeHtml(label)}</h2>
+      <p class="book-lede">${escapeHtml(guide.overview)}</p>
       <div class="book-guide-layout">
         <ol class="book-steps">
-          ${type.guide.rules.map((rule) => `<li>${escapeHtml(rule)}</li>`).join("")}
+          ${guide.rules.map((rule) => `<li>${escapeHtml(rule)}</li>`).join("")}
         </ol>
-        ${renderGuideExample(type.guide.example)}
+        ${renderGuideExample(guide.example)}
       </div>
-      <p class="book-guide-tip"><strong>Tip.</strong> ${escapeHtml(type.guide.tip)}</p>
+      <p class="book-guide-tip"><strong>Tip.</strong> ${escapeHtml(guide.tip)}</p>
     </div>
   `;
 }
@@ -729,7 +757,9 @@ function renderTypeGuidePage(typeKey) {
 function renderContentsPage(plan) {
   const firstPuzzle = plan.pages.frontMatterPages + 1;
   const firstSolution = firstPuzzle + plan.puzzles.length + plan.pages.sectionSpacerPages;
-  const guides = plan.config.types.map((key, index) => [BOOK_TYPES[key].label, 4 + index]);
+  const guides = plan.config.types.map((key, index) => [
+    plan.config.audience === "kids" && key === "daily" ? "Word Search" : BOOK_TYPES[key].label, 4 + index,
+  ]);
   const topics = [...new Set(plan.puzzles.map((puzzle) => puzzle.themeLabel))].sort((a, b) => a.localeCompare(b));
   const puzzleSections = [[`Puzzles 1-${plan.puzzles.length}`, firstPuzzle]];
   if (plan.config.difficulty === "ascending") {
@@ -832,7 +862,7 @@ function renderBookPages(plan) {
   pages.push(renderBookPage(plan, pageNumber++, renderLegalPage(plan), { showNumber: false }));
   pages.push(renderBookPage(plan, pageNumber++, renderContentsPage(plan), { className: "contents-book-page" }));
   plan.config.types.forEach((typeKey) => {
-    pages.push(renderBookPage(plan, pageNumber++, renderTypeGuidePage(typeKey), { className: `howto-book-page type-guide-${typeKey}` }));
+    pages.push(renderBookPage(plan, pageNumber++, renderTypeGuidePage(plan, typeKey), { className: `howto-book-page type-guide-${typeKey}` }));
   });
 
   for (const puzzle of plan.puzzles) {
@@ -847,7 +877,7 @@ function renderBookPages(plan) {
     renderBookPage(
       plan,
       pageNumber++,
-      `<div class="solution-divider"><h2>Solutions</h2><p>Follow the marked paths to check your answers. The darker path marks the bonus word.</p></div>`,
+      `<div class="solution-divider"><h2>Solutions</h2><p>Follow the marked paths to check your answers.${plan.puzzles.some(({ bonus }) => bonus) ? " The darker path marks the bonus word." : ""}</p></div>`,
       { className: "solution-divider-page" },
     ),
   );
@@ -941,13 +971,14 @@ function renderBookLibrary() {
           ? entries.map((entry) => {
             const trim = TRIM_SIZES[entry.trim || entry.config?.trim];
             const active = activeBookKey === entry.bookKey;
+            const age = entry.config?.audience === "kids" ? KIDS_AGE_BANDS[entry.config.ageBand]?.label : "";
             return `
               <article class="book-library-card ${active ? "active" : ""}">
                 <div class="library-book-spine" aria-hidden="true"></div>
                 <div class="library-book-copy">
                   <span>${escapeHtml(entry.series)} · Volume ${entry.volume}</span>
                   <strong>${escapeHtml(entry.title)}</strong>
-                  <small>${trim?.label || "KDP trim"} · ${entry.config?.bleed === "full" || entry.bleed === "full" ? "Bleed" : "No bleed"} · ${entry.puzzleCount || entry.signatures?.length || 0} puzzles · ${entry.pageCount || "–"} pages</small>
+                  <small>${age ? `${age} · ` : ""}${trim?.label || "KDP trim"} · ${entry.config?.bleed === "full" || entry.bleed === "full" ? "Bleed" : "No bleed"} · ${entry.puzzleCount || entry.signatures?.length || 0} puzzles · ${entry.pageCount || "–"} pages</small>
                 </div>
                 <div class="library-book-actions">
                   <span class="library-status ${escapeHtml(entry.status || "saved")}">${bookStatusLabel(entry)}</span>
@@ -975,7 +1006,6 @@ function renderBookStudio() {
   }
   updateBookPageStyle(bookPlan);
   const config = bookPlan.config;
-  const topics = Object.entries(THEMES).sort(([, a], [, b]) => a.label.localeCompare(b.label));
   const style = [
     `--book-width:${bookPlan.pages.paper.width}in`,
     `--book-height:${bookPlan.pages.paper.height}in`,
@@ -1027,24 +1057,25 @@ function renderBookStudio() {
 
             <fieldset>
               <legend>Puzzle styles</legend>
-              <div class="book-check-grid type-checks">
-                ${Object.entries(BOOK_TYPES).map(([key, type]) => `<label><input type="checkbox" name="types" value="${key}" ${config.types.includes(key) ? "checked" : ""}/><span>${type.label}</span></label>`).join("")}
+              <div class="book-form-row">
+                <label><span>Audience</span><select name="audience"><option value="general" ${config.audience === "general" ? "selected" : ""}>General</option><option value="kids" ${config.audience === "kids" ? "selected" : ""}>Kids (ages 4–10)</option></select></label>
+                <label id="book-age-field"><span>Age band</span><select name="ageBand" aria-describedby="book-age-help">${Object.entries(KIDS_AGE_BANDS).map(([key, band]) => `<option value="${key}" ${config.ageBand === key ? "selected" : ""}>${band.label}</option>`).join("")}</select></label>
               </div>
-              <label><span>Difficulty</span><select name="difficulty" aria-describedby="book-difficulty-help">${Object.entries(BOOK_DIFFICULTY_OPTIONS).map(([key, option]) => `<option value="${key}" ${config.difficulty === key ? "selected" : ""}>${option.label}</option>`).join("")}</select></label>
+              <div class="book-check-grid type-checks" id="book-style-options"></div>
+              <label id="book-difficulty-field"><span>Difficulty</span><select name="difficulty" aria-describedby="book-difficulty-help">${Object.entries(BOOK_DIFFICULTY_OPTIONS).map(([key, option]) => `<option value="${key}" ${config.difficulty === key ? "selected" : ""}>${option.label}</option>`).join("")}</select></label>
               <p class="book-field-help" id="book-difficulty-help">${BOOK_DIFFICULTY_OPTIONS[config.difficulty].description}</p>
+              <p class="book-field-help" id="book-age-help"></p>
             </fieldset>
 
             <fieldset>
-              <legend>Topics · ${topics.length}</legend>
+              <legend id="book-topic-legend">Topics</legend>
               <label><span>Search topics</span><input type="search" id="book-topic-search" autocomplete="off" /></label>
               <div class="book-topic-controls">
                 <button type="button" data-select-topics="all">Select all</button>
                 <button type="button" data-select-topics="none">Clear</button>
                 <span id="book-topic-count" aria-live="polite">${config.themes.length} selected</span>
               </div>
-              <div class="book-check-grid theme-checks">
-                ${topics.map(([key, topic]) => `<label data-topic><input type="checkbox" name="themes" value="${key}" ${config.themes.includes(key) ? "checked" : ""}/><span>${escapeHtml(topic.label)}</span></label>`).join("")}
-              </div>
+              <div class="book-check-grid theme-checks" id="book-topic-options"></div>
               <p class="book-field-help" id="book-topic-empty" hidden>No matching topics.</p>
               <p class="book-field-help">Choose at least as many puzzles as topics to include every selection.</p>
             </fieldset>
@@ -1068,8 +1099,8 @@ function renderBookStudio() {
         </aside>
 
         <section class="book-preview-frame" aria-label="Book interior preview">
-          <div class="preview-toolbar"><div><span>Live interior proof</span><strong>${escapeHtml(config.title)}</strong></div><div><span>${bookPlan.pages.trim.label}</span><span>${config.bleed === "full" ? "Blank bleed buffer" : "No bleed"}</span><span>${bookPlan.pages.instructionPages} how-to pages</span><span>${bookPlan.pages.pageCount} pages</span><span>${config.ink === "color" ? "Premium color" : "B&W"}</span></div></div>
-          <div class="book-pages layout-${bookPlan.pages.trim.layout} bleed-${config.bleed}" style="${style}">${renderBookPages(bookPlan)}</div>
+          <div class="preview-toolbar"><div><span>Live interior proof</span><strong>${escapeHtml(config.title)}</strong></div><div>${config.audience === "kids" ? `<span>${KIDS_AGE_BANDS[config.ageBand].label}</span>` : ""}<span>${bookPlan.pages.trim.label}</span><span>${config.bleed === "full" ? "Blank bleed buffer" : "No bleed"}</span><span>${bookPlan.pages.instructionPages} how-to pages</span><span>${bookPlan.pages.pageCount} pages</span><span>${config.ink === "color" ? "Premium color" : "B&W"}</span></div></div>
+          <div class="book-pages layout-${bookPlan.pages.trim.layout} bleed-${config.bleed}${config.audience === "kids" ? " kids-book" : ""}" style="${style}">${renderBookPages(bookPlan)}</div>
         </section>
       </main>
     </div>
@@ -1171,7 +1202,7 @@ function bindEvents() {
     bookForm.elements.difficulty.addEventListener("change", (event) => {
       $("#book-difficulty-help").textContent = BOOK_DIFFICULTY_OPTIONS[event.target.value].description;
     });
-    bindBookTopicControls(bookForm);
+    bindBookAudienceControls(bookForm);
   }
 
   const exportBookButton = $("[data-action='export-book']");
@@ -1193,25 +1224,70 @@ function bindEvents() {
   $$('[data-duplicate-book]').forEach((button) => button.addEventListener("click", () => duplicateLibraryBook(button.dataset.duplicateBook)));
 }
 
-function bindBookTopicControls(form) {
-  const items = $$("[data-topic]", form);
-  const boxes = $$('[name="themes"]', form);
-  const count = $("#book-topic-count", form);
-  const updateCount = () => {
-    count.textContent = `${boxes.filter((box) => box.checked).length} selected`;
-  };
-  $("#book-topic-search", form).addEventListener("input", (event) => {
-    const query = event.target.value.trim().toLowerCase();
+function bindBookAudienceControls(form) {
+  const topicOptions = $("#book-topic-options", form);
+  const styleOptions = $("#book-style-options", form);
+  const search = $("#book-topic-search", form);
+  const config = bookPlan.config;
+  const choicesByAudience = new Map([[config.audience, config.themes]]);
+  const stylesByPreset = new Map([[config.audience === "kids" ? config.ageBand : "general", config.types]]);
+  let visibleAudience = config.audience;
+  let visiblePreset = config.audience === "kids" ? config.ageBand : "general";
+
+  function updateTopicCount() {
+    $("#book-topic-count", form).textContent = `${$$("input:checked", topicOptions).length} selected`;
+  }
+
+  function filterTopics() {
+    const query = search.value.trim().toLowerCase();
+    const items = $$("[data-topic]", topicOptions);
     for (const item of items) item.hidden = !item.textContent.toLowerCase().includes(query);
     $("#book-topic-empty", form).hidden = items.some((item) => !item.hidden);
-  });
-  for (const box of boxes) box.addEventListener("change", updateCount);
+  }
+
+  function renderAudience() {
+    const audience = form.elements.audience.value;
+    const kids = audience === "kids";
+    const profile = kids ? KIDS_AGE_BANDS[form.elements.ageBand.value] : null;
+    visibleAudience = audience;
+    visiblePreset = kids ? form.elements.ageBand.value : "general";
+    const types = profile?.types ?? DEFAULT_BOOK_CONFIG.types;
+    const selectedTypes = stylesByPreset.get(visiblePreset) ?? (kids ? ["daily"] : types);
+    const catalogue = kids ? KIDS_TOPICS : THEMES;
+    const topics = Object.entries(catalogue).sort(([, a], [, b]) => a.label.localeCompare(b.label));
+    const selectedTopics = new Set(choicesByAudience.get(audience) ?? Object.keys(catalogue));
+
+    $("#book-age-field", form).hidden = !kids;
+    $("#book-age-help", form).hidden = !kids;
+    $("#book-age-help", form).textContent = profile?.help ?? "";
+    $("#book-difficulty-field", form).hidden = kids;
+    $("#book-difficulty-help", form).hidden = kids;
+    form.elements.difficulty.disabled = kids;
+    $("#book-topic-legend", form).textContent = `${kids ? "Kids topics" : "Topics"} · ${topics.length}`;
+    styleOptions.innerHTML = types.map((key) => `<label><input type="checkbox" name="types" value="${key}" ${selectedTypes.includes(key) ? "checked" : ""}/><span>${kids && key === "daily" ? "Word Search" : BOOK_TYPES[key].label}</span></label>`).join("");
+    topicOptions.innerHTML = topics.map(([key, topic]) => `<label data-topic><input type="checkbox" name="themes" value="${key}" ${selectedTopics.has(key) ? "checked" : ""}/><span>${escapeHtml(topic.label)}</span></label>`).join("");
+    filterTopics();
+    updateTopicCount();
+  }
+
+  function changeAudience() {
+    choicesByAudience.set(visibleAudience, $$("input:checked", topicOptions).map((box) => box.value));
+    stylesByPreset.set(visiblePreset, $$("input:checked", styleOptions).map((box) => box.value));
+    if (visibleAudience !== form.elements.audience.value) search.value = "";
+    renderAudience();
+  }
+
+  form.elements.audience.addEventListener("change", changeAudience);
+  form.elements.ageBand.addEventListener("change", changeAudience);
+  search.addEventListener("input", filterTopics);
+  topicOptions.addEventListener("change", updateTopicCount);
   for (const button of $$("[data-select-topics]", form)) {
     button.addEventListener("click", () => {
-      for (const box of boxes) box.checked = button.dataset.selectTopics === "all";
-      updateCount();
+      for (const box of $$("input", topicOptions)) box.checked = button.dataset.selectTopics === "all";
+      updateTopicCount();
     });
   }
+  renderAudience();
 }
 
 function cellFromEvent(event) {
@@ -1297,7 +1373,8 @@ async function copyPuzzleJson() {
 function bookConfigFromForm(formNode) {
   const form = new FormData(formNode);
   const selectedTopics = new Set(form.getAll("themes"));
-  const topicOrder = new Set([...bookPlan.config.themes, ...themeKeys()]);
+  const catalogue = form.get("audience") === "kids" ? KIDS_TOPICS : THEMES;
+  const topicOrder = new Set([...bookPlan.config.themes, ...Object.keys(catalogue)]);
   return {
     title: form.get("title"),
     subtitle: form.get("subtitle"),
@@ -1310,6 +1387,8 @@ function bookConfigFromForm(formNode) {
     ink: form.get("ink"),
     brand: form.get("brand"),
     puzzleCount: form.get("puzzleCount"),
+    audience: form.get("audience"),
+    ageBand: form.get("ageBand"),
     difficulty: form.get("difficulty"),
     types: form.getAll("types"),
     themes: [...topicOrder].filter((key) => selectedTopics.has(key)),

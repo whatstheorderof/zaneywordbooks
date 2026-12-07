@@ -1,4 +1,5 @@
 import { EXTRA_TOPICS } from "./extra-topics.js?v=book-studio-8";
+import { KIDS_TOPICS } from "./kids-topics.js?v=book-studio-10";
 
 export const PUZZLES_PER_THEME = 700;
 
@@ -447,6 +448,30 @@ export const PUZZLE_DIFFICULTIES = {
   expert: { label: "Expert", size: 14, wordCount: 10, maxLength: 14, longWords: 3, directions: DIRECTIONS, twistEvery: 2 },
 };
 
+const FORWARD = [[0, 1], [1, 0]];
+
+// Kids profiles also describe the permitted book styles and reader-facing directions.
+export const KIDS_AGE_BANDS = {
+  "4-6": {
+    label: "Ages 4–6", size: 7, wordCount: 4, minLength: 3, maxLength: 5,
+    directions: FORWARD, longWords: 0, twistEvery: 0, bonus: false, types: ["daily"],
+    instruction: "Look for words going right → or down ↓.",
+    help: "7 × 7 grid, 4 short words, right or down. No hidden bonus.",
+  },
+  "7-8": {
+    label: "Ages 7–8", size: 9, wordCount: 6, minLength: 3, maxLength: 7,
+    directions: [...FORWARD, [0, -1], [-1, 0]], longWords: 0, twistEvery: 0, bonus: true, types: ["daily"],
+    instruction: "Look across or down the grid. Words can also go left or up.",
+    help: "9 × 9 grid, 6 words, across or down in either direction.",
+  },
+  "9-10": {
+    label: "Ages 9–10", size: 11, wordCount: 8, minLength: 4, maxLength: 9,
+    directions: DIRECTIONS, longWords: 1, longMin: 7, twistEvery: 0, bonus: true, types: ["daily", "twist"],
+    instruction: "Look across, up, down, and diagonally. Words can go backwards.",
+    help: "11 × 11 grid, 8 words, with diagonals and optional Zaney Twist.",
+  },
+};
+
 export function themeKeys() {
   return Object.keys(THEMES);
 }
@@ -473,11 +498,11 @@ export function dayNumber(dateId = todayId()) {
   return Math.floor(new Date(`${dateId}T00:00:00`).getTime() / 86400000);
 }
 
-export function normalizeWords(words, maxLength = 10) {
+export function normalizeWords(words, maxLength = 10, minLength = 4) {
   const seen = new Set();
   return words
     .map((word) => String(word || "").toLowerCase().replace(/[^a-z]/g, ""))
-    .filter((word) => word.length >= 4 && word.length <= maxLength)
+    .filter((word) => word.length >= minLength && word.length <= maxLength)
     .filter((word) => {
       if (seen.has(word)) return false;
       seen.add(word);
@@ -508,7 +533,7 @@ function shuffle(items, rng) {
 }
 
 function pickThemeWords(theme, size, wordCount, mode, rng, difficulty) {
-  const candidates = shuffle(normalizeWords(theme.words, difficulty?.maxLength ?? size), rng);
+  const candidates = shuffle(normalizeWords(theme.words, difficulty?.maxLength ?? size, difficulty?.minLength), rng);
   const longerWords = candidates.filter((word) => word.length >= (difficulty?.longMin ?? 10));
   const longerTarget = difficulty?.longWords ?? (mode === "timed" || mode === "twist" ? 2 : 1);
   const selectedLonger = longerWords.slice(0, longerTarget);
@@ -601,20 +626,23 @@ export function generatePuzzle(options = {}) {
   const mode = options.mode || "daily";
   const seed = String(options.seed || todayId());
   const autoTheme = keys[hashString(seed) % keys.length];
-  const themeKey = options.theme && THEMES[options.theme] ? options.theme : autoTheme;
-  const theme = THEMES[themeKey];
-  const difficulty = options.custom ? null : PUZZLE_DIFFICULTIES[options.difficulty];
+  const kidsProfile = !options.custom && Object.hasOwn(KIDS_AGE_BANDS, options.ageBand) ? KIDS_AGE_BANDS[options.ageBand] : null;
+  const catalogue = kidsProfile ? KIDS_TOPICS : THEMES;
+  const themeKey = Object.hasOwn(catalogue, options.theme) ? options.theme : kidsProfile ? Object.keys(catalogue)[0] : autoTheme;
+  const theme = catalogue[themeKey];
+  const difficulty = options.custom ? null : kidsProfile || PUZZLE_DIFFICULTIES[options.difficulty];
   const customWords = options.custom?.words ? normalizeWords(options.custom.words, Number(options.custom.size) || 12) : null;
   const size = difficulty?.size ?? Math.max(10, Math.min(14, Number(options.custom?.size || options.size || (mode === "timed" ? 13 : 12))));
   const wordCount = difficulty?.wordCount ?? Math.max(6, Math.min(10, Number(options.wordCount || (mode === "timed" ? 9 : 8))));
   const rng = rngFrom(`${seed}:${themeKey}:pick`);
   const picked = customWords?.slice(0, 10) || pickThemeWords(theme, size, wordCount, mode, rng, difficulty);
   const customBonus = normalizeWords([options.custom?.bonus || ""], size)[0];
-  let bonusChoices = normalizeWords(theme.bonus, difficulty?.maxLength ?? size).filter((word) => !picked.includes(word));
+  let bonusChoices = normalizeWords(theme.bonus, difficulty?.maxLength ?? size, difficulty?.minLength).filter((word) => !picked.includes(word));
   if (difficulty && !bonusChoices.length) {
-    bonusChoices = normalizeWords(theme.words, difficulty.maxLength).filter((word) => !picked.includes(word));
+    bonusChoices = normalizeWords(theme.words, difficulty.maxLength, difficulty.minLength).filter((word) => !picked.includes(word));
   }
-  const bonusWord = customBonus && !picked.includes(customBonus) ? customBonus : choose(rng, bonusChoices);
+  const bonusWord = difficulty?.bonus === false ? null
+    : customBonus && !picked.includes(customBonus) ? customBonus : choose(rng, bonusChoices);
   const entries = [
     ...picked.map((word, index) => ({ word, label: word.toUpperCase(), bonus: false, order: index })),
     ...(bonusWord ? [{ word: bonusWord, label: bonusWord.toUpperCase(), bonus: true, order: picked.length }] : []),

@@ -1,6 +1,7 @@
-import { PUZZLE_DIFFICULTIES, THEMES, generatePuzzle, hashString, themeKeys, validatePuzzle } from "./search-engine.js?v=book-studio-8";
+import { KIDS_AGE_BANDS, PUZZLE_DIFFICULTIES, THEMES, generatePuzzle, hashString, themeKeys, validatePuzzle } from "./search-engine.js?v=book-studio-10";
+import { KIDS_TOPICS } from "./kids-topics.js?v=book-studio-10";
 
-export const BOOK_ENGINE_VERSION = "1.4.0";
+export const BOOK_ENGINE_VERSION = "1.5.0";
 
 const difficultyLevels = Object.keys(PUZZLE_DIFFICULTIES);
 
@@ -175,6 +176,8 @@ export const DEFAULT_BOOK_CONFIG = {
   bleed: "none",
   trim: "8.5x11",
   puzzleCount: 60,
+  audience: "general",
+  ageBand: "7-8",
   difficulty: "standard",
   types: Object.keys(BOOK_TYPES),
   themes: themeKeys(),
@@ -191,8 +194,13 @@ export function slugify(value) {
 
 export function normalizeBookConfig(input = {}) {
   const config = { ...DEFAULT_BOOK_CONFIG, ...input };
-  const types = [...new Set((config.types || []).filter((key) => BOOK_TYPES[key]))];
-  const themes = [...new Set((config.themes || []).filter((key) => THEMES[key]))];
+  const audience = config.audience === "kids" ? "kids" : "general";
+  const ageBand = Object.hasOwn(KIDS_AGE_BANDS, config.ageBand) ? config.ageBand : DEFAULT_BOOK_CONFIG.ageBand;
+  const kidsProfile = audience === "kids" ? KIDS_AGE_BANDS[ageBand] : null;
+  const availableTypes = kidsProfile?.types ?? DEFAULT_BOOK_CONFIG.types;
+  const catalogue = kidsProfile ? KIDS_TOPICS : THEMES;
+  const types = [...new Set((config.types || []).filter((key) => availableTypes.includes(key)))];
+  const themes = [...new Set((config.themes || []).filter((key) => Object.hasOwn(catalogue, key)))];
   const puzzleCount = Math.max(20, Math.min(120, Math.round(Number(config.puzzleCount) || 60)));
   const volume = Math.max(1, Math.min(999, Math.round(Number(config.volume) || 1)));
 
@@ -205,9 +213,11 @@ export function normalizeBookConfig(input = {}) {
     imprint: String(config.imprint || DEFAULT_BOOK_CONFIG.imprint).trim().slice(0, 80),
     volume,
     puzzleCount,
-    difficulty: Object.hasOwn(BOOK_DIFFICULTY_OPTIONS, config.difficulty) ? config.difficulty : DEFAULT_BOOK_CONFIG.difficulty,
-    types: types.length ? types : [...DEFAULT_BOOK_CONFIG.types],
-    themes: themes.length ? themes : [...DEFAULT_BOOK_CONFIG.themes],
+    audience,
+    ageBand,
+    difficulty: !kidsProfile && Object.hasOwn(BOOK_DIFFICULTY_OPTIONS, config.difficulty) ? config.difficulty : DEFAULT_BOOK_CONFIG.difficulty,
+    types: types.length ? types : [...availableTypes],
+    themes: themes.length ? themes : Object.keys(catalogue),
     brand: BRAND_STYLES[config.brand] ? config.brand : DEFAULT_BOOK_CONFIG.brand,
     ink: config.ink === "color" ? "color" : "bw",
     bleed: config.bleed === "full" ? "full" : "none",
@@ -216,7 +226,8 @@ export function normalizeBookConfig(input = {}) {
 }
 
 export function bookKeyFor(config) {
-  return `${slugify(config.series)}-volume-${String(config.volume).padStart(2, "0")}`;
+  const edition = config.audience === "kids" ? `-kids-${config.ageBand}` : "";
+  return `${slugify(config.series)}-volume-${String(config.volume).padStart(2, "0")}${edition}`;
 }
 
 export function canonicalPuzzleSignature(puzzle) {
@@ -326,6 +337,7 @@ function instructionsFor(type, difficulty) {
 export function createBookPlan(input = {}, registry = []) {
   const config = normalizeBookConfig(input);
   const bookKey = bookKeyFor(config);
+  const kidsProfile = config.audience === "kids" ? KIDS_AGE_BANDS[config.ageBand] : null;
   const excluded = excludedSignatures(registry, bookKey);
   const current = new Set();
   const puzzles = [];
@@ -335,7 +347,7 @@ export function createBookPlan(input = {}, registry = []) {
     const themeKey = selectionAt(config.themes, bookKey, "theme", index);
     const type = BOOK_TYPES[typeKey];
     const difficulty = difficultyAt(config, bookKey, index);
-    const seedSuffix = difficulty === "standard" ? "" : `-${difficulty}`;
+    const seedSuffix = kidsProfile ? `-ages-${config.ageBand}` : difficulty === "standard" ? "" : `-${difficulty}`;
     let accepted = null;
 
     for (let attempt = 0; attempt < 500; attempt += 1) {
@@ -348,6 +360,7 @@ export function createBookPlan(input = {}, registry = []) {
         size: type.size,
         wordCount: type.wordCount,
         difficulty,
+        ageBand: kidsProfile ? config.ageBand : undefined,
       });
       const signature = canonicalPuzzleSignature(puzzle);
       if (!excluded.has(signature) && !current.has(signature)) {
@@ -355,8 +368,10 @@ export function createBookPlan(input = {}, registry = []) {
           ...puzzle,
           number: index + 1,
           typeKey,
-          typeLabel: type.label,
-          typeInstruction: instructionsFor(type, difficulty),
+          typeLabel: kidsProfile && typeKey === "daily" ? "Word Search" : type.label,
+          typeInstruction: kidsProfile
+            ? `${kidsProfile.instruction}${typeKey === "twist" ? " Some words turn a corner." : ""}`
+            : instructionsFor(type, difficulty),
           difficulty,
           fingerprint: puzzleFingerprint(puzzle),
           signature,
@@ -459,6 +474,8 @@ export function manifestForPlan(plan) {
     paper: plan.pages.paper,
     pageCount: plan.pages.pageCount,
     puzzleCount: plan.puzzles.length,
+    audience: plan.config.audience,
+    ...(plan.config.audience === "kids" ? { ageBand: plan.config.ageBand } : {}),
     repeatCheck: plan.repeatCheck,
     config: plan.config,
     puzzles: plan.puzzles.map((puzzle) => ({
@@ -529,9 +546,11 @@ export function registryEntryFromManifest(manifest) {
       trim: manifest.trim,
       ink: manifest.ink,
       bleed: manifest.bleed,
+      audience: manifest.audience,
+      ageBand: manifest.ageBand,
       puzzleCount: manifest.puzzleCount || signatures.length,
       types: [...new Set(manifest.puzzles.map((puzzle) => puzzle?.type).filter((key) => BOOK_TYPES[key]))],
-      themes: [...new Set(manifest.puzzles.map((puzzle) => puzzle?.theme).filter((key) => THEMES[key]))],
+      themes: [...new Set(manifest.puzzles.map((puzzle) => puzzle?.theme))],
     }),
     trim: manifest.trim,
     ink: manifest.ink,
