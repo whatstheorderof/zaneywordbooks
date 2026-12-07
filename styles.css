@@ -2121,7 +2121,7 @@ pre {
 
 .print-instruction,
 .print-word-panel p {
-  font-size: 9.5pt;
+  font-size: 11pt;
   line-height: 1.36;
 }
 
@@ -2187,12 +2187,16 @@ pre {
 
 .print-word-list {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(max(10em, (100% - 0.2in) / 3), 1fr));
   gap: 0.038in 0.1in;
   margin: 0 0 0.12in;
   padding: 0;
   list-style: none;
-  font: 600 clamp(8.5pt, calc(var(--book-width) * 0.017), 10.5pt)/1.12 var(--book-sans);
+  font: 600 clamp(10pt, calc(var(--book-width) * 0.0195), 12pt)/1.2 var(--book-sans);
+}
+
+.print-word-list li {
+  overflow-wrap: anywhere;
 }
 
 .solution-divider {
@@ -2365,6 +2369,7 @@ pre {
 
 .layout-landscape .print-word-list {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  font-size: 10pt;
 }
 
 .layout-landscape .solution-grid-layout.count-2 {
