@@ -10,7 +10,7 @@ import {
   upsertRegistryEntry,
   validateBookPlan,
 } from "../data/book-engine.js";
-import { KIDS_AGE_BANDS, PUZZLE_DIFFICULTIES, themeKeys } from "../data/search-engine.js";
+import { KIDS_AGE_BANDS, KIDS_PROGRESS_LEVELS, PUZZLE_DIFFICULTIES, kidsPuzzleProfile, themeKeys } from "../data/search-engine.js";
 import { KIDS_TOPICS } from "../data/kids-topics.js";
 
 function assert(condition, message) {
@@ -86,6 +86,28 @@ for (const [ageBand, profile] of Object.entries(KIDS_AGE_BANDS)) {
     const restoredKids = registryEntryFromManifest(manifestForPlan(plan));
     assert(restoredKids.config.audience === "kids" && restoredKids.config.ageBand === ageBand, "The manifest must restore the kids edition.");
     assert(createBookPlan(restoredKids.config).puzzles.every(({ signature }, i) => signature === plan.puzzles[i].signature), "Reopening a kids book should reproduce its puzzles.");
+
+    const graded = createBookPlan({ ...configs, puzzleCount: 61, types: [style], difficulty: "ascending" });
+    const stages = graded.puzzles.map(({ difficulty }) => difficulty);
+    assert(stages[0] === "easy" && stages.at(-1) === "hard", "Kids ascending books should start easy and finish hard.");
+    assert(stages.every((level, i) => level === KIDS_PROGRESS_LEVELS[Math.floor(i * 3 / stages.length)]), "Kids difficulty stages must stay in order.");
+    let previousSize = 0;
+    for (const level of KIDS_PROGRESS_LEVELS) {
+      const stage = kidsPuzzleProfile(ageBand, level);
+      assert(stage.size > previousSize && stage.size <= profile.size && stage.maxLength <= profile.maxLength, "Kids stages must progress within the age band.");
+      previousSize = stage.size;
+      for (const puzzle of graded.puzzles.filter(({ difficulty }) => difficulty === level)) {
+        assert(puzzle.size === stage.size && puzzle.words.length === stage.wordCount, "Kids ascending must change the actual puzzle grid and word list.");
+        assert(puzzle.words.every(({ word }) => word.length <= stage.maxLength), "A word exceeds the kids stage's length limit.");
+        assert(Boolean(puzzle.bonus) === stage.bonus, "Unexpected bonus word for this kids stage.");
+        assert(puzzle.words.some(({ twist }) => twist) === (style === "twist"), "Kids ascending must preserve the selected puzzle style.");
+        assert(puzzle.words.filter(({ twist }) => !twist).every(({ path }) => stage.directions.some(([dr, dc]) =>
+          dr === path[1].row - path[0].row && dc === path[1].col - path[0].col)), "Straight paths must fit the kids stage.");
+      }
+    }
+    const restoredGraded = registryEntryFromManifest(manifestForPlan(graded));
+    assert(restoredGraded.config.difficulty === "ascending", "Kids progression must survive manifest import.");
+    assert(createBookPlan(restoredGraded.config).puzzles.every(({ signature }, i) => signature === graded.puzzles[i].signature), "Reopening kids ascending must reproduce the puzzles.");
   }
 }
 

@@ -472,6 +472,29 @@ export const KIDS_AGE_BANDS = {
   },
 };
 
+export const KIDS_PROGRESS_LEVELS = ["easy", "medium", "hard"];
+
+const KIDS_WARMUP_PROFILES = {
+  "4-6": {
+    easy: { size: 5, wordCount: 3, maxLength: 4 },
+    medium: { size: 6, wordCount: 3 },
+  },
+  "7-8": {
+    easy: { size: 7, wordCount: 4, maxLength: 5, directions: FORWARD, instruction: KIDS_AGE_BANDS["4-6"].instruction },
+    medium: { size: 8, wordCount: 5, maxLength: 6 },
+  },
+  "9-10": {
+    easy: { size: 8, wordCount: 5, maxLength: 6, directions: FORWARD, instruction: KIDS_AGE_BANDS["4-6"].instruction },
+    medium: { size: 10, wordCount: 7, maxLength: 8, directions: CARDINALS, instruction: KIDS_AGE_BANDS["7-8"].instruction },
+  },
+};
+
+export function kidsPuzzleProfile(ageBand, difficulty) {
+  const band = KIDS_AGE_BANDS[ageBand];
+  const warmup = KIDS_WARMUP_PROFILES[ageBand]?.[difficulty];
+  return warmup ? { ...band, longWords: 0, bonus: false, ...warmup } : band;
+}
+
 export function themeKeys() {
   return Object.keys(THEMES);
 }
@@ -626,7 +649,9 @@ export function generatePuzzle(options = {}) {
   const mode = options.mode || "daily";
   const seed = String(options.seed || todayId());
   const autoTheme = keys[hashString(seed) % keys.length];
-  const kidsProfile = !options.custom && Object.hasOwn(KIDS_AGE_BANDS, options.ageBand) ? KIDS_AGE_BANDS[options.ageBand] : null;
+  const kidsProfile = !options.custom && Object.hasOwn(KIDS_AGE_BANDS, options.ageBand)
+    ? kidsPuzzleProfile(options.ageBand, options.difficulty)
+    : null;
   const catalogue = kidsProfile ? KIDS_TOPICS : THEMES;
   const themeKey = Object.hasOwn(catalogue, options.theme) ? options.theme : kidsProfile ? Object.keys(catalogue)[0] : autoTheme;
   const theme = catalogue[themeKey];

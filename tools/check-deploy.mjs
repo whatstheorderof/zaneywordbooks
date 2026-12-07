@@ -14,7 +14,7 @@ const vercel = JSON.parse(await readFile(new URL("../vercel.json", import.meta.u
 const app = await readFile(new URL("../app.js", import.meta.url), "utf8");
 
 assert(index.includes("<title>Zaney Word Book Studio</title>"), "The production title does not identify the Book Studio.");
-assert(index.includes('src="app.js?v=book-studio-10"'), "The production entry point is missing the current app module.");
+assert(index.includes('src="app.js?v=book-studio-11"'), "The production entry point is missing the current app module.");
 assert(index.includes('href="styles.css?v=book-studio-10"'), "The production entry point is missing the current stylesheet.");
 assert(app.includes('return !location.hash || location.hash === "#book-exporter";'), "The Book Studio is not the primary root interface.");
 assert(vercel.cleanUrls === true, "Vercel clean URLs must remain enabled.");

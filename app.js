@@ -10,12 +10,13 @@ import {
   themeKeys,
   todayId,
   validatePuzzle,
-} from "./data/search-engine.js?v=book-studio-10";
+} from "./data/search-engine.js?v=book-studio-11";
 import {
   BOOK_DIFFICULTY_OPTIONS,
   BOOK_TYPES,
   BRAND_STYLES,
   DEFAULT_BOOK_CONFIG,
+  KIDS_DIFFICULTY_OPTIONS,
   TRIM_SIZES,
   createBookPlan,
   manifestForPlan,
@@ -23,7 +24,7 @@ import {
   registryEntryFromManifest,
   slugify,
   upsertRegistryEntry,
-} from "./data/book-engine.js?v=book-studio-10";
+} from "./data/book-engine.js?v=book-studio-11";
 import { KIDS_TOPICS } from "./data/kids-topics.js?v=book-studio-10";
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -711,7 +712,7 @@ function renderGuideExample({ word, grid, path, caption }) {
   `;
 }
 
-function kidsGuide(profile, typeKey) {
+function kidsGuide(profile, typeKey, ascending) {
   if (typeKey === "twist") {
     return {
       overview: "Some words turn a corner. Follow the letters without skipping any squares.",
@@ -721,7 +722,7 @@ function kidsGuide(profile, typeKey) {
     };
   }
   return {
-    overview: profile.instruction,
+    overview: ascending ? "Start with the easy puzzles. Read the directions above each grid as you go." : profile.instruction,
     rules: ["Pick a word from the list.", "Find its first letter. Follow the letters in order.", "Circle the word, then cross it off the list."],
     example: {
       word: "CAT",
@@ -736,7 +737,7 @@ function kidsGuide(profile, typeKey) {
 function renderTypeGuidePage(plan, typeKey) {
   const type = BOOK_TYPES[typeKey];
   const profile = plan.config.audience === "kids" ? KIDS_AGE_BANDS[plan.config.ageBand] : null;
-  const guide = profile ? kidsGuide(profile, typeKey) : type.guide;
+  const guide = profile ? kidsGuide(profile, typeKey, plan.config.difficulty === "ascending") : type.guide;
   const label = profile && typeKey === "daily" ? "Word Search" : type.label;
   return `
     <div class="book-front-copy">
@@ -1062,8 +1063,8 @@ function renderBookStudio() {
                 <label id="book-age-field"><span>Age band</span><select name="ageBand" aria-describedby="book-age-help">${Object.entries(KIDS_AGE_BANDS).map(([key, band]) => `<option value="${key}" ${config.ageBand === key ? "selected" : ""}>${band.label}</option>`).join("")}</select></label>
               </div>
               <div class="book-check-grid type-checks" id="book-style-options"></div>
-              <label id="book-difficulty-field"><span>Difficulty</span><select name="difficulty" aria-describedby="book-difficulty-help">${Object.entries(BOOK_DIFFICULTY_OPTIONS).map(([key, option]) => `<option value="${key}" ${config.difficulty === key ? "selected" : ""}>${option.label}</option>`).join("")}</select></label>
-              <p class="book-field-help" id="book-difficulty-help">${BOOK_DIFFICULTY_OPTIONS[config.difficulty].description}</p>
+              <label><span>Difficulty</span><select name="difficulty" aria-describedby="book-difficulty-help"></select></label>
+              <p class="book-field-help" id="book-difficulty-help"></p>
               <p class="book-field-help" id="book-age-help"></p>
             </fieldset>
 
@@ -1199,9 +1200,6 @@ function bindEvents() {
   const bookForm = $("#book-form");
   if (bookForm) {
     bookForm.addEventListener("submit", handleBookBuild);
-    bookForm.elements.difficulty.addEventListener("change", (event) => {
-      $("#book-difficulty-help").textContent = BOOK_DIFFICULTY_OPTIONS[event.target.value].description;
-    });
     bindBookAudienceControls(bookForm);
   }
 
@@ -1230,7 +1228,9 @@ function bindBookAudienceControls(form) {
   const search = $("#book-topic-search", form);
   const config = bookPlan.config;
   const choicesByAudience = new Map([[config.audience, config.themes]]);
+  const difficultyByAudience = new Map([[config.audience, config.difficulty]]);
   const stylesByPreset = new Map([[config.audience === "kids" ? config.ageBand : "general", config.types]]);
+  const difficultySelect = form.elements.difficulty;
   let visibleAudience = config.audience;
   let visiblePreset = config.audience === "kids" ? config.ageBand : "general";
 
@@ -1243,6 +1243,11 @@ function bindBookAudienceControls(form) {
     const items = $$("[data-topic]", topicOptions);
     for (const item of items) item.hidden = !item.textContent.toLowerCase().includes(query);
     $("#book-topic-empty", form).hidden = items.some((item) => !item.hidden);
+  }
+
+  function updateDifficultyHelp() {
+    const options = visibleAudience === "kids" ? KIDS_DIFFICULTY_OPTIONS : BOOK_DIFFICULTY_OPTIONS;
+    $("#book-difficulty-help", form).textContent = options[difficultySelect.value].description;
   }
 
   function renderAudience() {
@@ -1260,9 +1265,11 @@ function bindBookAudienceControls(form) {
     $("#book-age-field", form).hidden = !kids;
     $("#book-age-help", form).hidden = !kids;
     $("#book-age-help", form).textContent = profile?.help ?? "";
-    $("#book-difficulty-field", form).hidden = kids;
-    $("#book-difficulty-help", form).hidden = kids;
-    form.elements.difficulty.disabled = kids;
+    const difficultyOptions = kids ? KIDS_DIFFICULTY_OPTIONS : BOOK_DIFFICULTY_OPTIONS;
+    const difficulty = difficultyByAudience.get(audience) ?? "standard";
+    difficultySelect.innerHTML = Object.entries(difficultyOptions)
+      .map(([key, option]) => `<option value="${key}" ${key === difficulty ? "selected" : ""}>${option.label}</option>`).join("");
+    updateDifficultyHelp();
     $("#book-topic-legend", form).textContent = `${kids ? "Kids topics" : "Topics"} · ${topics.length}`;
     styleOptions.innerHTML = types.map((key) => `<label><input type="checkbox" name="types" value="${key}" ${selectedTypes.includes(key) ? "checked" : ""}/><span>${kids && key === "daily" ? "Word Search" : BOOK_TYPES[key].label}</span></label>`).join("");
     topicOptions.innerHTML = topics.map(([key, topic]) => `<label data-topic><input type="checkbox" name="themes" value="${key}" ${selectedTopics.has(key) ? "checked" : ""}/><span>${escapeHtml(topic.label)}</span></label>`).join("");
@@ -1272,6 +1279,7 @@ function bindBookAudienceControls(form) {
 
   function changeAudience() {
     choicesByAudience.set(visibleAudience, $$("input:checked", topicOptions).map((box) => box.value));
+    difficultyByAudience.set(visibleAudience, difficultySelect.value);
     stylesByPreset.set(visiblePreset, $$("input:checked", styleOptions).map((box) => box.value));
     if (visibleAudience !== form.elements.audience.value) search.value = "";
     renderAudience();
@@ -1279,6 +1287,7 @@ function bindBookAudienceControls(form) {
 
   form.elements.audience.addEventListener("change", changeAudience);
   form.elements.ageBand.addEventListener("change", changeAudience);
+  difficultySelect.addEventListener("change", updateDifficultyHelp);
   search.addEventListener("input", filterTopics);
   topicOptions.addEventListener("change", updateTopicCount);
   for (const button of $$("[data-select-topics]", form)) {

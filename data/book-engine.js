@@ -1,7 +1,7 @@
-import { KIDS_AGE_BANDS, PUZZLE_DIFFICULTIES, THEMES, generatePuzzle, hashString, themeKeys, validatePuzzle } from "./search-engine.js?v=book-studio-10";
+import { KIDS_AGE_BANDS, KIDS_PROGRESS_LEVELS, PUZZLE_DIFFICULTIES, THEMES, generatePuzzle, hashString, kidsPuzzleProfile, themeKeys, validatePuzzle } from "./search-engine.js?v=book-studio-11";
 import { KIDS_TOPICS } from "./kids-topics.js?v=book-studio-10";
 
-export const BOOK_ENGINE_VERSION = "1.5.0";
+export const BOOK_ENGINE_VERSION = "1.6.0";
 
 const difficultyLevels = Object.keys(PUZZLE_DIFFICULTIES);
 
@@ -13,6 +13,11 @@ export const BOOK_DIFFICULTY_OPTIONS = {
   expert: { label: "Expert", description: "14 × 14, 10 words, more long answers, and more turns in Twist puzzles." },
   mixed: { label: "Mixed", description: "Easy, Medium, Hard, and Expert puzzles are interleaved throughout the book." },
   ascending: { label: "Ascending (Easy to Expert)", description: "Four sections in order from Easy through Expert." },
+};
+
+export const KIDS_DIFFICULTY_OPTIONS = {
+  standard: { label: "Same level throughout", description: "Use the selected age band's standard puzzle settings on every page." },
+  ascending: { label: "Ascending (Easy to Hard)", description: "Begin with smaller grids and shorter word lists, then build up to the selected age band's full challenge." },
 };
 
 export const BOOK_TYPES = {
@@ -197,6 +202,7 @@ export function normalizeBookConfig(input = {}) {
   const audience = config.audience === "kids" ? "kids" : "general";
   const ageBand = Object.hasOwn(KIDS_AGE_BANDS, config.ageBand) ? config.ageBand : DEFAULT_BOOK_CONFIG.ageBand;
   const kidsProfile = audience === "kids" ? KIDS_AGE_BANDS[ageBand] : null;
+  const difficultyOptions = kidsProfile ? KIDS_DIFFICULTY_OPTIONS : BOOK_DIFFICULTY_OPTIONS;
   const availableTypes = kidsProfile?.types ?? DEFAULT_BOOK_CONFIG.types;
   const catalogue = kidsProfile ? KIDS_TOPICS : THEMES;
   const types = [...new Set((config.types || []).filter((key) => availableTypes.includes(key)))];
@@ -215,7 +221,7 @@ export function normalizeBookConfig(input = {}) {
     puzzleCount,
     audience,
     ageBand,
-    difficulty: !kidsProfile && Object.hasOwn(BOOK_DIFFICULTY_OPTIONS, config.difficulty) ? config.difficulty : DEFAULT_BOOK_CONFIG.difficulty,
+    difficulty: Object.hasOwn(difficultyOptions, config.difficulty) ? config.difficulty : DEFAULT_BOOK_CONFIG.difficulty,
     types: types.length ? types : [...availableTypes],
     themes: themes.length ? themes : Object.keys(catalogue),
     brand: BRAND_STYLES[config.brand] ? config.brand : DEFAULT_BOOK_CONFIG.brand,
@@ -311,7 +317,8 @@ function selectionAt(items, bookKey, category, index) {
 
 function difficultyAt(config, bookKey, index) {
   if (config.difficulty === "ascending") {
-    return difficultyLevels[Math.floor(index * difficultyLevels.length / config.puzzleCount)];
+    const levels = config.audience === "kids" ? KIDS_PROGRESS_LEVELS : difficultyLevels;
+    return levels[Math.floor(index * levels.length / config.puzzleCount)];
   }
   if (config.difficulty === "mixed") {
     const group = Math.floor(index / difficultyLevels.length);
@@ -347,7 +354,9 @@ export function createBookPlan(input = {}, registry = []) {
     const themeKey = selectionAt(config.themes, bookKey, "theme", index);
     const type = BOOK_TYPES[typeKey];
     const difficulty = difficultyAt(config, bookKey, index);
-    const seedSuffix = kidsProfile ? `-ages-${config.ageBand}` : difficulty === "standard" ? "" : `-${difficulty}`;
+    const ageSeed = kidsProfile ? `-ages-${config.ageBand}` : "";
+    const seedSuffix = difficulty === "standard" ? ageSeed : `${ageSeed}-${difficulty}`;
+    const profile = kidsProfile ? kidsPuzzleProfile(config.ageBand, difficulty) : null;
     let accepted = null;
 
     for (let attempt = 0; attempt < 500; attempt += 1) {
@@ -369,8 +378,8 @@ export function createBookPlan(input = {}, registry = []) {
           number: index + 1,
           typeKey,
           typeLabel: kidsProfile && typeKey === "daily" ? "Word Search" : type.label,
-          typeInstruction: kidsProfile
-            ? `${kidsProfile.instruction}${typeKey === "twist" ? " Some words turn a corner." : ""}`
+          typeInstruction: profile
+            ? `${profile.instruction}${typeKey === "twist" ? " Also check for words that turn once." : ""}`
             : instructionsFor(type, difficulty),
           difficulty,
           fingerprint: puzzleFingerprint(puzzle),
@@ -475,6 +484,7 @@ export function manifestForPlan(plan) {
     pageCount: plan.pages.pageCount,
     puzzleCount: plan.puzzles.length,
     audience: plan.config.audience,
+    difficulty: plan.config.difficulty,
     ...(plan.config.audience === "kids" ? { ageBand: plan.config.ageBand } : {}),
     repeatCheck: plan.repeatCheck,
     config: plan.config,
@@ -548,6 +558,7 @@ export function registryEntryFromManifest(manifest) {
       bleed: manifest.bleed,
       audience: manifest.audience,
       ageBand: manifest.ageBand,
+      difficulty: manifest.difficulty,
       puzzleCount: manifest.puzzleCount || signatures.length,
       types: [...new Set(manifest.puzzles.map((puzzle) => puzzle?.type).filter((key) => BOOK_TYPES[key]))],
       themes: [...new Set(manifest.puzzles.map((puzzle) => puzzle?.theme))],

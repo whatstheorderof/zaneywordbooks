@@ -51,6 +51,7 @@ Open the site root—or `#book-exporter`—to create a paperback interior using 
 - Search and select from 48 topics, including birdwatching, trains, baking, board games, and world capitals.
 - Set a fixed difficulty from Easy to Expert, interleave levels with Mixed, or use Ascending to progress from Easy to Expert. Original settings retain each puzzle style's established grid and word count.
 - Select Kids under Audience for age bands 4–6, 7–8, and 9–10. Each band has age-specific grids, vocabulary, and directions. Kids editions use larger puzzle type and a separate catalogue of 20 topics. Ages 9–10 also support Zaney Twist.
+- Kids editions offer a consistent level or Ascending difficulty. The ascending option has Easy, Medium, and Hard sections that build to the age band's full challenge.
 - Generate 20 to 120 puzzles per volume.
 - Choose from all 16 standard KDP paperback trim presets, from 5 x 8 in through A4, including portrait, square, and landscape formats.
 - Export either no-bleed pages at the finished trim size or full-size bleed pages with a deliberately blank 0.125 in outside extension and blank 0.125 in top and bottom extensions; all printable content remains inside the finished trim safety zone.
