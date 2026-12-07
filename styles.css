@@ -2027,6 +2027,27 @@ pre {
   line-height: 1.4;
 }
 
+.puzzle-page {
+  /* Keep the header and word list on a narrower measure within the mirrored margins. */
+  --puzzle-inset: max(0.125in, (var(--book-width) - var(--page-left) - var(--page-right) - 6.25in) / 2);
+}
+
+.puzzle-page :is(.book-running-head, .print-puzzle) {
+  margin-inline: var(--puzzle-inset);
+}
+
+.puzzle-page .book-folio {
+  bottom: calc(var(--book-bleed-bottom) + 0.375in);
+}
+
+.puzzle-page.recto .book-folio {
+  right: calc(var(--page-right) + var(--puzzle-inset));
+}
+
+.puzzle-page.verso .book-folio {
+  left: calc(var(--page-left) + var(--puzzle-inset));
+}
+
 .print-puzzle {
   display: grid;
   flex: 1;
@@ -2271,7 +2292,7 @@ pre {
 }
 
 .layout-landscape .print-puzzle {
-  grid-template-columns: minmax(0, 3.5in) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
   grid-template-rows: auto minmax(0, 1fr);
   gap: 0.12in 0.3in;
 }
