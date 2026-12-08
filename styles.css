@@ -1436,6 +1436,13 @@ pre {
   line-height: 1.3;
 }
 
+.library-book-copy > p {
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
 .library-book-actions {
   display: grid;
   grid-template-columns: repeat(2, auto);
@@ -1520,8 +1527,18 @@ pre {
 }
 
 #book-form input,
-#book-form select {
+#book-form select,
+#book-form textarea {
   width: 100%;
+}
+
+#book-form textarea {
+  min-height: 0;
+  resize: vertical;
+}
+
+#book-form textarea[readonly] {
+  background: #f6f2e8;
 }
 
 #book-form optgroup {
@@ -1563,14 +1580,16 @@ pre {
   overflow-y: auto;
 }
 
-.book-topic-controls {
+.book-topic-controls,
+.book-field-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem;
 }
 
-.book-topic-controls button {
+.book-topic-controls button,
+.book-field-actions button {
   padding: 0.4rem 0.6rem;
   border: 1px solid #dfd2bb;
   border-radius: 6px;
@@ -1811,6 +1830,7 @@ pre {
   color: var(--book-ink);
   text-align: center;
   font: 16px/1.5 var(--book-body);
+  overflow-wrap: anywhere;
 }
 
 .book-draft-preview h2 {

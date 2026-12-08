@@ -1,7 +1,8 @@
 import { KIDS_AGE_BANDS, KIDS_PROGRESS_LEVELS, PUZZLE_DIFFICULTIES, THEMES, generatePuzzle, hashString, kidsPuzzleProfile, themeKeys, validatePuzzle } from "./search-engine.js?v=book-studio-12";
 import { KIDS_TOPICS } from "./kids-topics.js?v=book-studio-12";
 
-export const BOOK_ENGINE_VERSION = "1.7.0";
+export const BOOK_ENGINE_VERSION = "1.8.0";
+export const BOOK_SUBTITLE_LIMIT = 140;
 
 const difficultyLevels = Object.keys(PUZZLE_DIFFICULTIES);
 
@@ -198,7 +199,7 @@ export const BRAND_STYLES = {
 
 export const DEFAULT_BOOK_CONFIG = {
   title: "The Big Zaney Search Book",
-  subtitle: "A playful collection of word-search adventures",
+  subtitleMode: "auto",
   series: "Zaney Word Puzzle Library",
   volume: 1,
   author: "Zaney Word",
@@ -224,6 +225,24 @@ export function slugify(value) {
     .slice(0, 72) || "zaney-word-book";
 }
 
+function automaticBookSubtitle(config) {
+  const { audience, ageBand, difficulty, puzzleCount, themes, types } = config;
+  const kids = audience === "kids";
+  const style = types.length === 1
+    ? { daily: kids ? "" : "Classic ", relax: "Relaxed ", timed: "Timed ", twist: "Zaney Twist " }[types[0]]
+    : types.includes("twist") ? "Straight and Twist " : "";
+  const puzzles = `${puzzleCount} ${style}Word Searches`;
+  const age = kids ? KIDS_AGE_BANDS[ageBand].label : "";
+  const level = difficulty === "ascending" ? (kids ? "Easy to Hard" : "Easy to Expert")
+    : difficulty === "mixed" ? "Mixed Difficulty" : PUZZLE_DIFFICULTIES[difficulty]?.label;
+  const catalogue = kids ? KIDS_TOPICS : THEMES;
+  const topicCount = Math.min(themes.length, puzzleCount);
+  const topicSummary = `${topicCount} Topics`;
+  const topics = topicCount <= 2 ? themes.slice(0, topicCount).map((key) => catalogue[key].label).join(" and ") : topicSummary;
+  const subtitle = [puzzles, age, topics, level].filter(Boolean).join(" · ");
+  return subtitle.length <= 105 ? subtitle : [puzzles, age, topicSummary, level].filter(Boolean).join(" · ");
+}
+
 export function normalizeBookConfig(input = {}) {
   const config = { ...DEFAULT_BOOK_CONFIG, ...input };
   const audience = config.audience === "kids" ? "kids" : "general";
@@ -237,10 +256,9 @@ export function normalizeBookConfig(input = {}) {
   const puzzleCount = Math.max(20, Math.min(120, Math.round(Number(config.puzzleCount) || 60)));
   const volume = Math.max(1, Math.min(999, Math.round(Number(config.volume) || 1)));
 
-  return {
+  const normalized = {
     ...config,
     title: String(config.title || DEFAULT_BOOK_CONFIG.title).trim().slice(0, 100),
-    subtitle: String(config.subtitle || DEFAULT_BOOK_CONFIG.subtitle).trim().slice(0, 140),
     series: String(config.series || DEFAULT_BOOK_CONFIG.series).trim().slice(0, 100),
     author: String(config.author || DEFAULT_BOOK_CONFIG.author).trim().slice(0, 80),
     imprint: String(config.imprint || DEFAULT_BOOK_CONFIG.imprint).trim().slice(0, 80),
@@ -256,6 +274,9 @@ export function normalizeBookConfig(input = {}) {
     bleed: config.bleed === "full" ? "full" : "none",
     trim: TRIM_SIZES[config.trim] ? config.trim : DEFAULT_BOOK_CONFIG.trim,
   };
+  const subtitle = String(input.subtitle ?? "").trim().slice(0, BOOK_SUBTITLE_LIMIT);
+  const subtitleMode = input.subtitleMode === "auto" || !subtitle ? "auto" : "custom";
+  return { ...normalized, subtitleMode, subtitle: subtitleMode === "auto" ? automaticBookSubtitle(normalized) : subtitle };
 }
 
 export function bookKeyFor(config) {
@@ -573,7 +594,7 @@ export function registryEntryFromManifest(manifest) {
     updatedAt: new Date().toISOString(),
     exportedAt: String(manifest.createdAt || new Date().toISOString()),
     engineVersion: String(manifest.engineVersion || "unknown"),
-    config: normalizeBookConfig(manifest.config || {
+    config: normalizeBookConfig(manifest.config ? { subtitle: manifest.subtitle, ...manifest.config } : {
       title: manifest.title,
       subtitle: manifest.subtitle,
       series: manifest.series,

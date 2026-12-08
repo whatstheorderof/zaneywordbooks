@@ -45,6 +45,7 @@ Open `#generator`, enter at least six words, optionally add a bonus word, and cr
 Open the site root—or `#book-exporter`—to create a paperback interior using the Zaney Word puzzle and solution engine.
 
 - Set the title, series, volume, author, imprint, brand, trim size, bleed mode, and ink choice.
+- New books get a subtitle based on puzzle count, styles, topics, difficulty, and the age band for Kids editions. Select **Edit subtitle** to use your own wording. The subtitle appears in the library, the production manifest, and the PDF title page.
 - Start an editable draft with **New book**, then build its interior before saving or printing. Reopen a saved book or duplicate it to start another volume with the same settings.
 - Include any mix of Daily Classic, Relaxed Search, Timed Challenge, and Zaney Twist puzzles.
 - Give every selected puzzle variation its own front-matter how-to page, complete with rules, a highlighted example grid, and a solving tip.
@@ -54,6 +55,7 @@ Open the site root—or `#book-exporter`—to create a paperback interior using 
 - Brand styles update the proof as soon as you select them. Each uses its own typography for headings and reading text, while puzzle grids use a shared high-legibility font. Black-and-white interiors retain the typography and motifs in grayscale. Fonts are bundled with the site and loaded before the PDF print dialog opens.
 - Kids editions offer a consistent level or Ascending difficulty. The ascending option has Easy, Medium, and Hard sections that build to the age band's full challenge.
 - Generate 20 to 120 puzzles per volume.
+- When the selection has more topics than puzzles, use the suggested puzzle count to include every topic. Rebuild after changes to book content or print format to keep the proof, library, and exported PDF in sync.
 - Choose from all 16 standard KDP paperback trim presets, from 5 x 8 in through A4, including portrait, square, and landscape formats.
 - Export either no-bleed pages at the finished trim size or full-size bleed pages with a deliberately blank 0.125 in outside extension and blank 0.125 in top and bottom extensions; all printable content remains inside the finished trim safety zone.
 - Preview title, copyright, instructions, puzzle, solution, and notes pages at their physical trim dimensions.

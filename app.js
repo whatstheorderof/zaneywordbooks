@@ -13,6 +13,7 @@ import {
 } from "./data/search-engine.js?v=book-studio-12";
 import {
   BOOK_DIFFICULTY_OPTIONS,
+  BOOK_SUBTITLE_LIMIT,
   BOOK_TYPES,
   BRAND_STYLES,
   DEFAULT_BOOK_CONFIG,
@@ -26,7 +27,7 @@ import {
   registryEntryFromManifest,
   slugify,
   upsertRegistryEntry,
-} from "./data/book-engine.js?v=book-studio-13";
+} from "./data/book-engine.js?v=book-studio-14";
 import { KIDS_TOPICS } from "./data/kids-topics.js?v=book-studio-12";
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -661,7 +662,9 @@ function renderBookPage(plan, pageNumber, content, options = {}) {
 }
 
 function renderTitlePage(plan) {
-  const { title, subtitle, series, volume, author, imprint } = plan.config;
+  const { title, subtitle, subtitleMode, series, volume, author, imprint } = plan.config;
+  const subtitleHtml = escapeHtml(subtitle);
+  const printSubtitle = subtitleMode === "auto" ? subtitleHtml.replaceAll(" · ", "&nbsp;·&nbsp;") : subtitleHtml;
   const age = plan.config.audience === "kids" ? KIDS_AGE_BANDS[plan.config.ageBand].label : "";
   const dense = title.length > 65 || title.length + subtitle.length + series.length + author.length + imprint.length > 285;
   return `
@@ -670,7 +673,7 @@ function renderTitlePage(plan) {
         <p class="book-kicker">${escapeHtml(series)}<br />Volume ${volume}${age ? ` · ${age}` : ""}</p>
         <span class="book-brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
         <h1>${escapeHtml(title)}</h1>
-        <p class="book-subtitle">${escapeHtml(subtitle)}</p>
+        <p class="book-subtitle">${printSubtitle}</p>
         <p class="book-author">${escapeHtml(author)}</p>
       </div>
       <div class="book-imprint">${escapeHtml(imprint)}</div>
@@ -920,6 +923,8 @@ function configForLibraryEntry(entry) {
   return entry?.config || {
     ...DEFAULT_BOOK_CONFIG,
     title: entry?.title || DEFAULT_BOOK_CONFIG.title,
+    subtitle: entry?.subtitle,
+    subtitleMode: undefined,
     series: entry?.series || DEFAULT_BOOK_CONFIG.series,
     volume: entry?.volume || 1,
     trim: entry?.trim || DEFAULT_BOOK_CONFIG.trim,
@@ -977,6 +982,7 @@ function renderBookLibrary() {
                 <div class="library-book-copy">
                   <span>${escapeHtml(entry.series)} · Volume ${entry.volume}</span>
                   <strong>${escapeHtml(entry.title)}</strong>
+                  ${entry.config?.subtitle ? `<p>${escapeHtml(entry.config.subtitle)}</p>` : ""}
                   <small>${age ? `${age} · ` : ""}${trim?.label || "KDP trim"} · ${entry.config?.bleed === "full" || entry.bleed === "full" ? "Bleed" : "No bleed"} · ${entry.puzzleCount || entry.signatures?.length || 0} puzzles · ${entry.pageCount || "–"} pages</small>
                 </div>
                 <div class="library-book-actions">
@@ -1033,7 +1039,12 @@ function renderBookStudio() {
             <fieldset>
               <legend>Book identity</legend>
               <label><span>Title</span><input name="title" value="${escapeHtml(config.title)}" required /></label>
-              <label><span>Subtitle</span><input name="subtitle" value="${escapeHtml(config.subtitle)}" /></label>
+              <label><span>Subtitle</span><textarea name="subtitle" rows="2" maxlength="${BOOK_SUBTITLE_LIMIT}" aria-describedby="book-subtitle-help"${config.subtitleMode === "auto" ? " readonly" : ""}>${escapeHtml(config.subtitle)}</textarea></label>
+              <input type="hidden" name="subtitleMode" value="${config.subtitleMode}" />
+              <div class="book-field-actions">
+                <button type="button" data-action="toggle-subtitle"></button>
+                <p class="book-field-help" id="book-subtitle-help"></p>
+              </div>
               <div class="book-form-row">
                 <label><span>Series</span><input name="series" value="${escapeHtml(config.series)}" required /></label>
                 <label class="volume-field"><span>Volume</span><input name="volume" type="number" min="1" max="999" value="${config.volume}" /></label>
@@ -1079,7 +1090,10 @@ function renderBookStudio() {
               </div>
               <div class="book-check-grid theme-checks" id="book-topic-options"></div>
               <p class="book-field-help" id="book-topic-empty" hidden>No matching topics.</p>
-              <p class="book-field-help">Choose at least as many puzzles as topics to include every selection.</p>
+              <div class="book-field-actions">
+                <p class="book-field-help" id="book-topic-help" aria-live="polite"></p>
+                <button type="button" data-action="fit-topic-count" hidden>Fit all topics</button>
+              </div>
             </fieldset>
             <button class="primary book-build-button" type="submit">${bookDraft ? "Build interior" : "Build fresh interior"}</button>
           </form>
@@ -1091,6 +1105,7 @@ function renderBookStudio() {
             <div><span>Repeat check</span><strong>${bookPlan.repeatCheck.duplicates === 0 ? "Clear" : "Review"}</strong></div>
           </div>` : ""}
           <p class="book-status" role="status">${pages ? `${bookPlan.puzzles.length} finishable puzzles · 0 repeats · ${bookPlan.repeatCheck.comparedAgainstPuzzles} earlier puzzle signatures checked` : ""}</p>
+          <p class="book-draft-notice" id="book-proof-status" role="status" hidden>Settings changed. Build the interior to update the proof before saving or exporting.</p>
           <div class="book-export-actions">
             <button type="button" data-action="save-library-book" ${bookDraft ? "disabled" : ""}>Save to book library</button>
             <button class="primary" type="button" data-action="export-book" ${bookDraft ? "disabled" : ""}>Export print PDF</button>
@@ -1102,7 +1117,7 @@ function renderBookStudio() {
 
         <section class="book-preview-frame" aria-label="Book interior preview">
           <div class="preview-toolbar"><div><span>${bookDraft ? "New draft" : "Live interior proof"}</span><strong>${escapeHtml(config.title)}</strong></div><div><span id="book-preview-brand"></span><span id="book-preview-ink"></span>${pages ? `<span>${trim.label}</span><span>${config.bleed === "full" ? "Blank bleed buffer" : "No bleed"}</span><span>${pages.pageCount} pages</span>` : ""}</div></div>
-          <div class="book-pages layout-${trim.layout} bleed-${config.bleed}${config.audience === "kids" ? " kids-book" : ""}" style="${style}">${pages ? renderBookPages(bookPlan) : `<div class="book-draft-preview"><span class="book-brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><h2>Volume ${config.volume} draft</h2><p>Build the interior to see your puzzle pages.</p></div>`}</div>
+          <div class="book-pages layout-${trim.layout} bleed-${config.bleed}${config.audience === "kids" ? " kids-book" : ""}" style="${style}">${pages ? renderBookPages(bookPlan) : `<div class="book-draft-preview"><span class="book-brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><h2>${escapeHtml(config.title)}</h2><p>${escapeHtml(config.subtitle)}</p></div>`}</div>
         </section>
       </main>
     </div>
@@ -1244,10 +1259,14 @@ function bindEvents() {
   const bookForm = $("#book-form");
   if (bookForm) {
     bookForm.addEventListener("submit", handleBookBuild);
-    bookForm.elements.brand.addEventListener("change", () => updateBookBrand(bookForm));
-    bookForm.elements.ink.addEventListener("change", () => updateBookBrand(bookForm));
+    for (const field of [bookForm.elements.brand, bookForm.elements.ink]) {
+      field.addEventListener("change", () => {
+        if (bookDraft || bookForm.elements.audience.value === bookPlan.config.audience) updateBookBrand(bookForm);
+      });
+    }
     bindBookAudienceControls(bookForm);
     updateBookBrand(bookForm);
+    bindBookSetup(bookForm);
   }
 
   const exportBookButton = $("[data-action='export-book']");
@@ -1281,10 +1300,6 @@ function bindBookAudienceControls(form) {
   const difficultySelect = form.elements.difficulty;
   let visibleAudience = config.audience;
   let visiblePreset = config.audience === "kids" ? config.ageBand : "general";
-
-  function updateTopicCount() {
-    $("#book-topic-count", form).textContent = `${$$("input:checked", topicOptions).length} selected`;
-  }
 
   function filterTopics() {
     const query = search.value.trim().toLowerCase();
@@ -1322,7 +1337,6 @@ function bindBookAudienceControls(form) {
     styleOptions.innerHTML = types.map((key) => `<label><input type="checkbox" name="types" value="${key}" ${selectedTypes.includes(key) ? "checked" : ""}/><span>${kids && key === "daily" ? "Word Search" : BOOK_TYPES[key].label}</span></label>`).join("");
     topicOptions.innerHTML = topics.map(([key, topic]) => `<label data-topic><input type="checkbox" name="themes" value="${key}" ${selectedTopics.has(key) ? "checked" : ""}/><span>${escapeHtml(topic.label)}</span></label>`).join("");
     filterTopics();
-    updateTopicCount();
   }
 
   function changeAudience() {
@@ -1338,17 +1352,17 @@ function bindBookAudienceControls(form) {
       $("#book-brand-help", form).textContent = "Build the interior to apply the audience and its selected brand.";
     }
     renderAudience();
+    if (bookDraft) updateBookBrand(form);
   }
 
   form.elements.audience.addEventListener("change", changeAudience);
   form.elements.ageBand.addEventListener("change", changeAudience);
   difficultySelect.addEventListener("change", updateDifficultyHelp);
   search.addEventListener("input", filterTopics);
-  topicOptions.addEventListener("change", updateTopicCount);
   for (const button of $$("[data-select-topics]", form)) {
     button.addEventListener("click", () => {
       for (const box of $$("input", topicOptions)) box.checked = button.dataset.selectTopics === "all";
-      updateTopicCount();
+      updateBookSetup(form);
     });
   }
   renderAudience();
@@ -1442,6 +1456,7 @@ function bookConfigFromForm(formNode) {
   return {
     title: form.get("title"),
     subtitle: form.get("subtitle"),
+    subtitleMode: form.get("subtitleMode"),
     series: form.get("series"),
     volume: form.get("volume"),
     author: form.get("author"),
@@ -1459,6 +1474,73 @@ function bookConfigFromForm(formNode) {
   };
 }
 
+function updateBookSetup(form) {
+  const source = bookConfigFromForm(form);
+  const config = normalizeBookConfig(source);
+  const automatic = source.subtitleMode === "auto";
+  const topicCount = source.themes.length;
+  const hasPuzzleSelection = topicCount > 0 && source.types.length > 0;
+  const subtitle = form.elements.subtitle;
+  subtitle.readOnly = automatic;
+  if (automatic) subtitle.value = hasPuzzleSelection ? config.subtitle : "";
+  const missingSubtitle = !automatic && !subtitle.value.trim();
+  subtitle.setCustomValidity(missingSubtitle ? "Enter a subtitle or use the automatic option." : "");
+  $("[data-action=toggle-subtitle]", form).textContent = automatic ? "Edit subtitle" : "Use automatic subtitle";
+  const subtitleHelp = $("#book-subtitle-help", form);
+  let subtitleMessage = "Your wording is kept when book settings change.";
+  if (automatic) {
+    subtitleMessage = hasPuzzleSelection ? "Based on your puzzle count, audience, styles, topics, and difficulty."
+      : "Choose at least one puzzle style and one topic to generate a subtitle.";
+  }
+  if (subtitleHelp.textContent !== subtitleMessage) subtitleHelp.textContent = subtitleMessage;
+
+  const topicsToFit = Math.min(topicCount, config.puzzleCount);
+  const topicSummary = `${topicCount} selected`;
+  const topicCountLabel = $("#book-topic-count", form);
+  if (topicCountLabel.textContent !== topicSummary) topicCountLabel.textContent = topicSummary;
+  const topicMessage = !topicCount ? "Choose at least one topic."
+    : topicsToFit < topicCount ? `${topicsToFit} of ${topicCount} topics will fit. Increase the puzzle count to include all of them.`
+    : "All selected topics will appear in the book.";
+  const topicHelp = $("#book-topic-help", form);
+  if (topicHelp.textContent !== topicMessage) topicHelp.textContent = topicMessage;
+  const fitTopics = $("[data-action=fit-topic-count]", form);
+  fitTopics.hidden = topicsToFit === topicCount;
+  fitTopics.textContent = `Use ${topicCount} puzzles`;
+
+  const draftPreview = $(".book-draft-preview");
+  if (draftPreview) {
+    $("h2", draftPreview).textContent = config.title;
+    $("p", draftPreview).textContent = missingSubtitle || (automatic && !hasPuzzleSelection) ? "" : config.subtitle;
+    $(".preview-toolbar strong").textContent = config.title;
+  }
+
+  const needsBuild = !bookDraft && (form.querySelector(":invalid") || !hasPuzzleSelection
+    || Object.entries(config).some(([key, value]) => JSON.stringify(value) !== JSON.stringify(bookPlan.config[key])));
+  $("#book-proof-status").hidden = !needsBuild;
+  for (const button of $$(".book-export-actions button")) {
+    button.disabled = Boolean(bookDraft || needsBuild || button.hasAttribute("aria-busy"));
+  }
+}
+
+function bindBookSetup(form) {
+  form.addEventListener("input", ({ target }) => {
+    if (target.matches("textarea, input[type=text], input:not([type]), input[type=number]")) updateBookSetup(form);
+  });
+  form.addEventListener("change", () => updateBookSetup(form));
+  $("[data-action=toggle-subtitle]", form).addEventListener("click", () => {
+    const mode = form.elements.subtitleMode;
+    mode.value = mode.value === "auto" ? "custom" : "auto";
+    updateBookSetup(form);
+    if (mode.value === "custom") form.elements.subtitle.focus();
+  });
+  $("[data-action=fit-topic-count]", form).addEventListener("click", () => {
+    form.elements.puzzleCount.value = $$("#book-topic-options input:checked", form).length;
+    updateBookSetup(form);
+    form.elements.puzzleCount.focus();
+  });
+  updateBookSetup(form);
+}
+
 function handleBookBuild(event) {
   event.preventDefault();
   const status = $(".book-status");
@@ -1466,6 +1548,7 @@ function handleBookBuild(event) {
     if (status) status.textContent = "Building and validating a fresh interior…";
     const config = bookConfigFromForm(event.currentTarget);
     if (!config.themes.length) throw new Error("Select at least one topic.");
+    if (!config.types.length) throw new Error("Select at least one puzzle style.");
     bookPlan = createBookPlan(config, bookRegistry);
     bookDraft = null;
     activeBookKey = bookRegistry.some((entry) => entry.bookKey === bookPlan.bookKey) ? bookPlan.bookKey : null;
@@ -1498,13 +1581,13 @@ function createNewLibraryBook() {
   const source = normalizeBookConfig(bookConfigFromForm($("#book-form")));
   openNewBookDraft(source, {
     title: source.audience === "kids" ? "Untitled Zaney Word Kids Book" : "Untitled Zaney Word Book",
-    subtitle: "A new word-search adventure",
+    subtitleMode: "auto",
   });
 }
 
 function openNewBookDraft(source, identity = {}) {
   try {
-    bookDraft = { ...source, ...identity, volume: nextVolumeForEdition(source) };
+    bookDraft = normalizeBookConfig({ ...source, ...identity, volume: nextVolumeForEdition(source) });
     activeBookKey = null;
     render();
     const title = $("#book-form").elements.title;
@@ -1545,6 +1628,7 @@ async function exportBookPdf(event) {
   const brand = plan.brand;
   const button = event.currentTarget;
   button.disabled = true;
+  button.setAttribute("aria-busy", "true");
   button.textContent = "Preparing PDF…";
   try {
     await loadBookFonts(brand);
@@ -1552,14 +1636,16 @@ async function exportBookPdf(event) {
     if (button.isConnected) $(".book-status").textContent = "Could not prepare the print fonts. Reload Book Studio and try exporting again.";
     return;
   } finally {
-    button.disabled = false;
+    button.removeAttribute("aria-busy");
     button.textContent = "Export print PDF";
+    if (button.isConnected) updateBookSetup($("#book-form"));
   }
   if (!button.isConnected || bookPlan !== plan || bookDraft) return;
   if (plan.brand !== brand) {
     $(".book-status").textContent = "The brand changed. Export again to use the selected style.";
     return;
   }
+  if (button.disabled) return;
   if (!registerCurrentBook("exported")) return;
   const originalTitle = document.title;
   document.title = `${slugify(bookPlan.config.title)}-volume-${bookPlan.config.volume}-interior`;

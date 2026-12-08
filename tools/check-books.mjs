@@ -5,6 +5,7 @@ import {
   canonicalPuzzleSignature,
   createBookPlan,
   manifestForPlan,
+  normalizeBookConfig,
   registryEntryForPlan,
   registryEntryFromManifest,
   upsertRegistryEntry,
@@ -32,6 +33,22 @@ assert(new Set(first.puzzles.map((puzzle) => puzzle.typeKey)).size === Object.ke
 assert(first.pages.instructionPages === Object.keys(BOOK_TYPES).length, "The mixed book does not allocate one how-to page per style.");
 assert(first.pages.frontMatterPages === 3 + Object.keys(BOOK_TYPES).length, "The mixed book has the wrong front-matter page count.");
 assert(first.config.difficulty === "standard", "Books without a difficulty setting should keep their original generation settings.");
+
+const subtitleConfig = {
+  audience: "kids", ageBand: "9-10", difficulty: "ascending", puzzleCount: 40, types: ["daily"],
+};
+const automatic = normalizeBookConfig(subtitleConfig);
+assert(automatic.subtitle === "40 Word Searches · Ages 9–10 · 32 Topics · Easy to Hard", "The Kids subtitle should describe the selected age and progression.");
+const updatedSubtitle = normalizeBookConfig({ ...automatic, puzzleCount: 20 });
+assert(updatedSubtitle.subtitle === "20 Word Searches · Ages 9–10 · 20 Topics · Easy to Hard", "Automatic subtitles should reflect the actual topic coverage after a count change.");
+const focused = normalizeBookConfig({ puzzleCount: 30, themes: ["ocean", "literature"], types: ["twist"], difficulty: "ascending" });
+assert(focused.subtitle === "30 Zaney Twist Word Searches · Ocean and Literature · Easy to Expert", "The subtitle should name a short topic selection.");
+const legacySubtitle = normalizeBookConfig({ ...subtitleConfig, subtitle: "  My published subtitle  " });
+assert(legacySubtitle.subtitleMode === "custom" && legacySubtitle.subtitle === "My published subtitle", "An existing subtitle should be kept as custom text.");
+const published = createBookPlan({ ...legacySubtitle, puzzleCount: 20 });
+const reopened = registryEntryFromManifest(manifestForPlan(published));
+assert(reopened.config.subtitleMode === "custom" && reopened.config.subtitle === published.config.subtitle, "Custom subtitles should survive manifest import.");
+assert(normalizeBookConfig({ ...automatic, subtitle: "Old generated text" }).subtitle === automatic.subtitle, "Automatic mode should use the current settings.");
 
 const levels = Object.keys(PUZZLE_DIFFICULTIES);
 const ascending = createBookPlan({ difficulty: "ascending", puzzleCount: themeKeys().length + 1 });

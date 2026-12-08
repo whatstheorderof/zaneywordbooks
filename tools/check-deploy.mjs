@@ -18,8 +18,8 @@ assert(fontFiles.length > 0, "The print stylesheet has no bundled fonts.");
 await Promise.all(fontFiles.map((file) => access(new URL(`../assets/fonts/${file}`, import.meta.url), constants.R_OK)));
 
 assert(index.includes("<title>Zaney Word Book Studio</title>"), "The production title does not identify the Book Studio.");
-assert(index.includes('src="app.js?v=book-studio-13"'), "The production entry point is missing the current app module.");
-assert(index.includes('href="styles.css?v=book-studio-13"'), "The production entry point is missing the current stylesheet.");
+assert(index.includes('src="app.js?v=book-studio-14"'), "The production entry point is missing the current app module.");
+assert(index.includes('href="styles.css?v=book-studio-14"'), "The production entry point is missing the current stylesheet.");
 assert(index.includes('href="assets/fonts/fonts.css?v=1"'), "The production entry point is missing the print fonts.");
 assert(app.includes('return !location.hash || location.hash === "#book-exporter";'), "The Book Studio is not the primary root interface.");
 assert(vercel.cleanUrls === true, "Vercel clean URLs must remain enabled.");
