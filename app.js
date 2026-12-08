@@ -26,7 +26,7 @@ import {
   registryEntryFromManifest,
   slugify,
   upsertRegistryEntry,
-} from "./data/book-engine.js?v=book-studio-12";
+} from "./data/book-engine.js?v=book-studio-13";
 import { KIDS_TOPICS } from "./data/kids-topics.js?v=book-studio-12";
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -1124,16 +1124,32 @@ function updateBookBrand(form) {
   const preview = $(".book-pages");
   preview.dataset.brand = brandKey;
   preview.dataset.ink = ink;
-  preview.style.setProperty("--brand-ink", brand.ink);
-  preview.style.setProperty("--brand-accent", brand.accent);
-  preview.style.setProperty("--brand-highlight", brand.highlight);
-  preview.style.setProperty("--brand-soft", brand.soft);
+  for (const color of ["ink", "accent", "highlight", "soft"]) {
+    preview.style.setProperty(`--brand-${color}`, brand[color]);
+  }
+  preview.style.setProperty("--brand-heading", `"${brand.headingFont}"`);
+  preview.style.setProperty("--brand-heading-weight", brand.headingWeight);
+  preview.style.setProperty("--brand-body", `"${brand.bodyFont}"`);
   $("#book-preview-brand").textContent = brand.label;
   $("#book-preview-brand").style.setProperty("--preview-accent", brand.accent);
   $("#book-preview-ink").textContent = ink === "color" ? "Premium color" : "B&W";
-  $("#book-brand-help").textContent = ink === "color"
-    ? "Brand colors and details apply immediately."
-    : "Brand details apply immediately. Black & white uses grayscale.";
+  $("#book-brand-help").textContent = ink === "color" ? brand.typography : `${brand.typography} · Grayscale`;
+  // Start fetching the faces that will be used on off-screen pages, too.
+  loadBookFonts(brand).catch(() => {});
+}
+
+async function loadBookFonts(brand) {
+  const faces = new Set([
+    `${brand.headingWeight} 24pt "${brand.headingFont}"`,
+    `400 11pt "${brand.bodyFont}"`,
+    `italic 400 11pt "${brand.bodyFont}"`,
+    `700 11pt "${brand.bodyFont}"`,
+    '400 8pt "Zaney Book Sans"',
+    '700 8pt "Zaney Book Sans"',
+    '600 12pt "Zaney Clear"',
+  ]);
+  const loaded = await Promise.all([...faces].map((face) => document.fonts.load(face, "Aa0123456789")));
+  if (loaded.some((matches) => matches.length === 0)) throw new Error("A print font could not be loaded.");
 }
 
 function isGenerator() {
@@ -1523,7 +1539,27 @@ function duplicateLibraryBook(bookKey) {
   openNewBookDraft(normalizeBookConfig(configForLibraryEntry(entry)));
 }
 
-function exportBookPdf() {
+async function exportBookPdf(event) {
+  if (!bookPlan || bookDraft) return;
+  const plan = bookPlan;
+  const brand = plan.brand;
+  const button = event.currentTarget;
+  button.disabled = true;
+  button.textContent = "Preparing PDF…";
+  try {
+    await loadBookFonts(brand);
+  } catch {
+    if (button.isConnected) $(".book-status").textContent = "Could not prepare the print fonts. Reload Book Studio and try exporting again.";
+    return;
+  } finally {
+    button.disabled = false;
+    button.textContent = "Export print PDF";
+  }
+  if (!button.isConnected || bookPlan !== plan || bookDraft) return;
+  if (plan.brand !== brand) {
+    $(".book-status").textContent = "The brand changed. Export again to use the selected style.";
+    return;
+  }
   if (!registerCurrentBook("exported")) return;
   const originalTitle = document.title;
   document.title = `${slugify(bookPlan.config.title)}-volume-${bookPlan.config.volume}-interior`;
@@ -1532,7 +1568,7 @@ function exportBookPdf() {
     window.removeEventListener("afterprint", restoreTitle);
   };
   window.addEventListener("afterprint", restoreTitle);
-  setTimeout(() => window.print(), 60);
+  window.print();
 }
 
 function downloadBookManifest() {

@@ -141,6 +141,10 @@ export const TRIM_SIZES = {
 export const BRAND_STYLES = {
   original: {
     label: "Zaney Original",
+    typography: "Source Serif 4",
+    headingFont: "Zaney Book Serif",
+    headingWeight: 600,
+    bodyFont: "Zaney Book Serif",
     ink: "#17314b",
     accent: "#087e8b",
     highlight: "#f4c351",
@@ -148,6 +152,10 @@ export const BRAND_STYLES = {
   },
   coast: {
     label: "Coastal Explorer",
+    typography: "Barlow Condensed headings · Source Sans 3 text",
+    headingFont: "Barlow Condensed",
+    headingWeight: 600,
+    bodyFont: "Zaney Book Sans",
     ink: "#16324f",
     accent: "#007f8b",
     highlight: "#f2ad4a",
@@ -155,6 +163,10 @@ export const BRAND_STYLES = {
   },
   garden: {
     label: "Garden Club",
+    typography: "Fraunces headings · Lora text",
+    headingFont: "Zaney Garden Display",
+    headingWeight: 550,
+    bodyFont: "Zaney Garden Text",
     ink: "#25362a",
     accent: "#557c45",
     highlight: "#d2a744",
@@ -162,6 +174,10 @@ export const BRAND_STYLES = {
   },
   midnight: {
     label: "Midnight Edition",
+    typography: "Playfair Display headings · Crimson Pro text",
+    headingFont: "Zaney Midnight Display",
+    headingWeight: 600,
+    bodyFont: "Zaney Midnight Text",
     ink: "#20233b",
     accent: "#6a579a",
     highlight: "#dda94e",
@@ -169,6 +185,10 @@ export const BRAND_STYLES = {
   },
   kids: {
     label: "Zaney Word Kids",
+    typography: "Atkinson Hyperlegible Next",
+    headingFont: "Zaney Clear",
+    headingWeight: 800,
+    bodyFont: "Zaney Clear",
     ink: "#203052",
     accent: "#69428f",
     highlight: "#f3b95b",

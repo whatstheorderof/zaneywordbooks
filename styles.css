@@ -1785,6 +1785,10 @@ pre {
   --book-accent: var(--brand-accent);
   --book-highlight: var(--brand-highlight);
   --book-brand-wash: var(--brand-soft);
+  --book-heading: var(--brand-heading, "Zaney Book Serif"), Georgia, serif;
+  --book-body: var(--brand-body, "Zaney Book Serif"), Georgia, serif;
+  --book-sans: "Zaney Book Sans", Arial, sans-serif;
+  --book-grid-font: "Zaney Clear", Arial, sans-serif;
   display: grid;
   justify-content: center;
   gap: 26px;
@@ -1806,11 +1810,13 @@ pre {
   background: #fff;
   color: var(--book-ink);
   text-align: center;
-  font: 16px/1.5 Georgia, serif;
+  font: 16px/1.5 var(--book-body);
 }
 
 .book-draft-preview h2 {
   margin: 16px 0 6px;
+  font-family: var(--book-heading);
+  font-weight: var(--brand-heading-weight, 600);
   font-size: 1.6em;
 }
 
@@ -1820,8 +1826,6 @@ pre {
 
 /* Typesetting shared by the live proof and the printed interior. */
 .book-page {
-  --book-serif: Georgia, "Times New Roman", serif;
-  --book-sans: Arial, Helvetica, sans-serif;
   --book-rule: #898680;
   --running-head-height: 0.36in;
   position: relative;
@@ -1833,7 +1837,7 @@ pre {
   padding: var(--book-top) var(--page-right) var(--book-bottom) var(--page-left);
   background: #fff;
   color: var(--book-ink);
-  font: 10.5pt/1.5 var(--book-serif);
+  font: 10.5pt/1.5 var(--book-body);
   box-shadow: 0 16px 40px rgba(42, 34, 22, 0.25);
   print-color-adjust: exact;
   -webkit-print-color-adjust: exact;
@@ -1862,8 +1866,8 @@ pre {
 }
 
 .book-page :is(h1, h2, h3) {
-  font-family: var(--book-serif);
-  font-weight: 400;
+  font-family: var(--book-heading);
+  font-weight: var(--brand-heading-weight, 600);
   line-height: 1.08;
   letter-spacing: -0.025em;
 }
@@ -1874,7 +1878,7 @@ pre {
   align-content: start;
   border-top: 0.5pt solid var(--book-rule);
   padding-top: 0.075in;
-  font: italic 8pt/1.2 var(--book-serif);
+  font: italic 8pt/1.2 var(--book-body);
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--book-accent);
@@ -1887,7 +1891,7 @@ pre {
 .book-folio {
   position: absolute;
   bottom: calc(var(--book-bleed-bottom) + 0.29in);
-  font: 9pt/1.1 var(--book-serif);
+  font: 9pt/1.1 var(--book-body);
   font-variant-numeric: lining-nums tabular-nums;
 }
 
@@ -1993,10 +1997,24 @@ pre {
   border-top: 2pt double var(--book-accent);
 }
 
-[data-brand="kids"] .book-page :is(.book-title-block h1, .print-puzzle-head h2) {
-  font-family: var(--book-sans);
-  font-weight: 700;
-  letter-spacing: -0.035em;
+[data-brand="coast"] .book-page :is(h1, h2, .solution-tile h3) {
+  letter-spacing: 0.01em;
+}
+
+[data-brand="coast"] .book-title-block .book-kicker {
+  border-bottom: 0.8pt dashed var(--book-accent);
+}
+
+[data-brand="garden"] .book-title-block .book-kicker {
+  border-bottom: 0.8pt solid var(--book-accent);
+}
+
+[data-brand="midnight"] .book-title-block .book-kicker {
+  border-bottom: 2pt double var(--book-accent);
+}
+
+[data-brand="kids"] .book-page :is(h1, h2, .solution-tile h3) {
+  letter-spacing: -0.02em;
 }
 
 [data-brand="kids"] .book-page .print-word-panel h3 {
@@ -2264,7 +2282,7 @@ pre {
   grid-template: repeat(var(--print-grid-size), minmax(0, 1fr)) / repeat(var(--print-grid-size), minmax(0, 1fr));
   outline: 0.6pt solid var(--book-rule);
   color: #171717;
-  font: 600 var(--grid-letter-size, clamp(10pt, calc(var(--book-width) * 0.029), 17pt))/1 var(--book-sans);
+  font: 600 var(--grid-letter-size, clamp(10pt, calc(var(--book-width) * 0.029), 17pt))/1 var(--book-grid-font);
 }
 
 .print-letter-grid > span {
@@ -2322,7 +2340,7 @@ pre {
   margin: 0 0 0.12in;
   padding: 0;
   list-style: none;
-  font: 600 clamp(10pt, calc(var(--book-width) * 0.0195), 12pt)/1.2 var(--book-sans);
+  font: 600 clamp(10pt, calc(var(--book-width) * 0.0195), 12pt)/1.2 var(--book-grid-font);
 }
 
 .print-word-list li {
