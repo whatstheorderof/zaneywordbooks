@@ -72,6 +72,7 @@ let bookPlan = null;
 let bookDraft = null;
 let bookRegistry = loadArray(STORAGE.books);
 let activeBookKey = null;
+let bookPreview = null;
 
 function loadJson(key, fallback) {
   try {
@@ -379,15 +380,8 @@ function renderBookTopbar() {
         <span class="brand-doodle" aria-hidden="true"></span>
       </a>
       <div class="book-topbar-title">
-        <span>Publishing workspace</span>
-        <strong>Book Studio</strong>
-        <small>Create, validate, and export paperback interiors.</small>
-      </div>
-      <div class="book-topbar-badges" aria-label="Book Studio capabilities">
-        <span>16 KDP trims</span>
-        <span>${themeKeys().length} topics</span>
-        <span>No-repeat registry</span>
-        <span>Print-ready PDF</span>
+        <h1>Book Studio</h1>
+        <p>Build and export paperback interiors.</p>
       </div>
     </header>
   `;
@@ -856,44 +850,39 @@ function renderSolutionTile(puzzle) {
   `;
 }
 
-function renderBookPages(plan) {
-  const pages = [];
+function* renderBookPages(plan) {
   let pageNumber = 1;
-  pages.push(renderBookPage(plan, pageNumber++, renderTitlePage(plan), { showNumber: false }));
-  pages.push(renderBookPage(plan, pageNumber++, renderLegalPage(plan), { showNumber: false }));
-  pages.push(renderBookPage(plan, pageNumber++, renderContentsPage(plan), { className: "contents-book-page" }));
-  plan.config.types.forEach((typeKey) => {
-    pages.push(renderBookPage(plan, pageNumber++, renderTypeGuidePage(plan, typeKey), { className: `howto-book-page type-guide-${typeKey}` }));
-  });
+  yield renderBookPage(plan, pageNumber++, renderTitlePage(plan), { showNumber: false });
+  yield renderBookPage(plan, pageNumber++, renderLegalPage(plan), { showNumber: false });
+  yield renderBookPage(plan, pageNumber++, renderContentsPage(plan), { className: "contents-book-page" });
+  for (const typeKey of plan.config.types) {
+    yield renderBookPage(plan, pageNumber++, renderTypeGuidePage(plan, typeKey), { className: `howto-book-page type-guide-${typeKey}` });
+  }
 
   for (const puzzle of plan.puzzles) {
-    pages.push(renderBookPage(plan, pageNumber++, renderPuzzlePage(puzzle), { className: "puzzle-page", section: "Puzzles" }));
+    yield renderBookPage(plan, pageNumber++, renderPuzzlePage(puzzle), { className: "puzzle-page", section: "Puzzles" });
   }
 
   for (let index = 0; index < plan.pages.sectionSpacerPages; index += 1) {
-    pages.push(renderBookPage(plan, pageNumber++, "", { showNumber: false }));
+    yield renderBookPage(plan, pageNumber++, "", { showNumber: false });
   }
 
-  pages.push(
-    renderBookPage(
-      plan,
-      pageNumber++,
-      `<div class="solution-divider"><h2>Solutions</h2><p>Follow the marked paths to check your answers.${plan.puzzles.some(({ bonus }) => bonus) ? " The darker path marks the bonus word." : ""}</p></div>`,
-      { className: "solution-divider-page" },
-    ),
+  yield renderBookPage(
+    plan,
+    pageNumber++,
+    `<div class="solution-divider"><h2>Solutions</h2><p>Follow the marked paths to check your answers.${plan.puzzles.some(({ bonus }) => bonus) ? " The darker path marks the bonus word." : ""}</p></div>`,
+    { className: "solution-divider-page" },
   );
 
   for (let index = 0; index < plan.puzzles.length; index += plan.pages.solutionsPerPage) {
     const chunk = plan.puzzles.slice(index, index + plan.pages.solutionsPerPage);
     const first = chunk[0].number;
     const range = chunk.length === 1 ? first : `${first}-${chunk.at(-1).number}`;
-    pages.push(
-      renderBookPage(
-        plan,
-        pageNumber++,
-        `<div class="solutions-page"><h2>${chunk.length === 1 ? "Solution" : "Solutions"} ${range}</h2><div class="solution-grid-layout count-${plan.pages.solutionsPerPage}">${chunk.map(renderSolutionTile).join("")}</div></div>`,
-        { className: "solutions-book-page", section: "Answer key" },
-      ),
+    yield renderBookPage(
+      plan,
+      pageNumber++,
+      `<div class="solutions-page"><h2>${chunk.length === 1 ? "Solution" : "Solutions"} ${range}</h2><div class="solution-grid-layout count-${plan.pages.solutionsPerPage}">${chunk.map(renderSolutionTile).join("")}</div></div>`,
+      { className: "solutions-book-page", section: "Answer key" },
     );
   }
 
@@ -901,13 +890,58 @@ function renderBookPages(plan) {
     const notes = index === 0
       ? `<div class="notes-page"><h2>Notes</h2>${Array.from({ length: 10 }, () => "<i></i>").join("")}</div>`
       : "";
-    pages.push(renderBookPage(plan, pageNumber++, notes, { showNumber: index === 0 }));
+    yield renderBookPage(plan, pageNumber++, notes, { showNumber: index === 0 });
   }
 
-  if (pages.length !== plan.pages.pageCount) {
-    throw new Error(`Page-plan mismatch: expected ${plan.pages.pageCount}, rendered ${pages.length}.`);
+  if (pageNumber - 1 !== plan.pages.pageCount) {
+    throw new Error(`Page-plan mismatch: expected ${plan.pages.pageCount}, rendered ${pageNumber - 1}.`);
   }
-  return pages.join("");
+}
+
+function appendBookPreviewPages(preview, limit = 8) {
+  const pages = [];
+  while (pages.length < limit) {
+    const next = preview.pages.next();
+    if (next.done) break;
+    pages.push(next.value);
+  }
+  if (pages.length) preview.node.insertAdjacentHTML("beforeend", pages.join(""));
+  return pages.length === limit;
+}
+
+function mountBookPreview(plan) {
+  const node = $(".book-pages");
+  const frame = $(".book-preview-frame");
+  const updateScale = () => {
+    const style = getComputedStyle(frame);
+    const width = frame.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    node.style.setProperty("--book-preview-scale", Math.min(1, width / ((plan?.pages.paper.width ?? 6) * 96)));
+  };
+  const resize = new ResizeObserver(updateScale);
+  resize.observe(frame);
+  const preview = { node, resize, ready: Promise.resolve() };
+  bookPreview = preview;
+  if (!plan) return;
+
+  preview.pages = renderBookPages(plan);
+  preview.ready = new Promise((resolve, reject) => {
+    const renderBatch = () => {
+      try {
+        if (node.isConnected && appendBookPreviewPages(preview)) {
+          setTimeout(renderBatch, 0);
+        } else {
+          preview.pages = null;
+          resolve();
+        }
+      } catch (error) {
+        reject(error);
+      }
+    };
+    renderBatch();
+  });
+  preview.ready.catch((error) => {
+    if (node.isConnected) $(".book-status").textContent = error.message;
+  });
 }
 
 function updateBookPageStyle(plan) {
@@ -1029,11 +1063,6 @@ function renderBookStudio() {
       ${renderBookTopbar()}
       <main class="book-studio">
         <aside class="book-controls">
-          <div class="book-studio-heading">
-            <span>Print production</span>
-            <h1>Book Studio</h1>
-            <p>Build a validated, no-repeat paperback interior from the Zaney Word puzzle engine.</p>
-          </div>
           ${renderBookLibrary()}
           <p class="book-draft-notice" role="status" ${bookDraft ? "" : "hidden"}>${bookDraft ? `New draft · Volume ${config.volume}. Name your book and build its interior.` : ""}</p>
           <form id="book-form">
@@ -1046,9 +1075,9 @@ function renderBookStudio() {
                 <button type="button" data-action="toggle-subtitle"></button>
                 <p class="book-field-help" id="book-subtitle-help"></p>
               </div>
-              <div class="book-form-row">
+              <div class="book-form-row identity-fields">
                 <label><span>Series</span><input name="series" value="${escapeHtml(config.series)}" required /></label>
-                <label class="volume-field"><span>Volume</span><input name="volume" type="number" min="1" max="999" value="${config.volume}" /></label>
+                <label><span>Volume</span><input name="volume" type="number" min="1" max="999" value="${config.volume}" /></label>
               </div>
               <div class="book-form-row">
                 <label><span>Author / creator</span><input name="author" value="${escapeHtml(config.author)}" /></label>
@@ -1059,20 +1088,22 @@ function renderBookStudio() {
             <fieldset>
               <legend>Print format</legend>
               <div class="book-form-row print-fields">
-                <label><span>Amazon KDP trim size</span><select name="trim">${renderTrimOptions(config.trim)}</select></label>
+                <label class="trim-field"><span>Amazon KDP trim size</span><select name="trim">${renderTrimOptions(config.trim)}</select></label>
                 <label><span>Page edges</span><select name="bleed"><option value="none" ${config.bleed === "none" ? "selected" : ""}>No bleed</option><option value="full" ${config.bleed === "full" ? "selected" : ""}>Full bleed</option></select></label>
                 <label><span>Interior ink</span><select name="ink"><option value="bw" ${config.ink === "bw" ? "selected" : ""}>Black & white</option><option value="color" ${config.ink === "color" ? "selected" : ""}>Premium color</option></select></label>
-                <label><span>Puzzles</span><input name="puzzleCount" type="number" min="20" max="${MAX_BOOK_PUZZLES}" value="${config.puzzleCount}" /></label>
               </div>
               ${pages ? `<p class="trim-guidance"><strong>${trim.group} trim · ${config.bleed === "full" ? "Full PDF size with blank bleed buffer" : "No bleed"}</strong><span>Finished book ${trim.width} × ${trim.height} in · PDF ${pages.paper.width} × ${pages.paper.height} in · all printable content remains inside the trim safety zone</span></p>` : ""}
-              <label><span>Brand style</span><select name="brand" aria-describedby="book-brand-help">${Object.entries(BRAND_STYLES).map(([key, brand]) => `<option value="${key}" ${config.brand === key ? "selected" : ""}>${brand.label}</option>`).join("")}</select></label>
+              <div class="book-form-row identity-fields">
+                <label><span>Brand style</span><select name="brand" aria-describedby="book-brand-help">${Object.entries(BRAND_STYLES).map(([key, brand]) => `<option value="${key}" ${config.brand === key ? "selected" : ""}>${brand.label}</option>`).join("")}</select></label>
+                <label><span>Puzzles</span><input name="puzzleCount" type="number" min="20" max="${MAX_BOOK_PUZZLES}" value="${config.puzzleCount}" /></label>
+              </div>
               <p class="book-field-help" id="book-brand-help" aria-live="polite"></p>
             </fieldset>
 
             <fieldset>
               <legend>Puzzle styles</legend>
               <div class="book-form-row">
-                <label><span>Audience</span><select name="audience"><option value="general" ${config.audience === "general" ? "selected" : ""}>General</option><option value="kids" ${config.audience === "kids" ? "selected" : ""}>Kids (ages 4–10)</option></select></label>
+                <label><span>Audience</span><select name="audience"><option value="general" ${config.audience === "general" ? "selected" : ""}>General</option><option value="kids" ${config.audience === "kids" ? "selected" : ""}>Kids</option></select></label>
                 <label id="book-age-field"><span>Age band</span><select name="ageBand" aria-describedby="book-age-help">${Object.entries(KIDS_AGE_BANDS).map(([key, band]) => `<option value="${key}" ${config.ageBand === key ? "selected" : ""}>${band.label}</option>`).join("")}</select></label>
               </div>
               <div class="book-check-grid type-checks" id="book-style-options"></div>
@@ -1118,7 +1149,7 @@ function renderBookStudio() {
 
         <section class="book-preview-frame" aria-label="Book interior preview">
           <div class="preview-toolbar"><div><span>${bookDraft ? "New draft" : "Live interior proof"}</span><strong>${escapeHtml(config.title)}</strong></div><div><span id="book-preview-brand"></span><span id="book-preview-ink"></span>${pages ? `<span>${trim.label}</span><span>${config.bleed === "full" ? "Blank bleed buffer" : "No bleed"}</span><span>${pages.pageCount} pages</span>` : ""}</div></div>
-          <div class="book-pages layout-${trim.layout} bleed-${config.bleed}${config.audience === "kids" ? " kids-book" : ""}" style="${style}">${pages ? renderBookPages(bookPlan) : `<div class="book-draft-preview"><span class="book-brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><h2>${escapeHtml(config.title)}</h2><p>${escapeHtml(config.subtitle)}</p></div>`}</div>
+          <div class="book-pages layout-${trim.layout} bleed-${config.bleed}${config.audience === "kids" ? " kids-book" : ""}" style="${style}">${pages ? "" : `<div class="book-draft-preview"><span class="book-brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><h2>${escapeHtml(config.title)}</h2><p>${escapeHtml(config.subtitle)}</p></div>`}</div>
         </section>
       </main>
     </div>
@@ -1198,6 +1229,8 @@ function parseCustomPuzzle() {
 }
 
 function render() {
+  bookPreview?.resize.disconnect();
+  bookPreview = null;
   if (isGenerator()) {
     stopTimer();
     $("#app").innerHTML = renderGenerator();
@@ -1209,6 +1242,7 @@ function render() {
     stopTimer();
     $("#app").innerHTML = renderBookStudio();
     bindEvents();
+    mountBookPreview(bookDraft ? null : bookPlan);
     return;
   }
 
@@ -1282,11 +1316,7 @@ function bindEvents() {
   const saveBookButton = $("[data-action='save-library-book']");
   if (saveBookButton) saveBookButton.addEventListener("click", saveCurrentBook);
 
-  const newBookButton = $("[data-action='new-library-book']");
-  if (newBookButton) newBookButton.addEventListener("click", createNewLibraryBook);
-
-  $$('[data-open-book]').forEach((button) => button.addEventListener("click", () => openLibraryBook(button.dataset.openBook)));
-  $$('[data-duplicate-book]').forEach((button) => button.addEventListener("click", () => duplicateLibraryBook(button.dataset.duplicateBook)));
+  $(".book-studio")?.addEventListener("click", handleBookLibraryClick);
 }
 
 function bindBookAudienceControls(form) {
@@ -1544,12 +1574,23 @@ function bindBookSetup(form) {
   updateBookSetup(form);
 }
 
-function handleBookBuild(event) {
+function afterNextPaint() {
+  return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+}
+
+async function handleBookBuild(event) {
   event.preventDefault();
+  const form = event.currentTarget;
+  const button = $(".book-build-button", form);
+  if (button.disabled) return;
+  const label = button.textContent;
   const status = $(".book-status");
+  button.disabled = true;
+  button.textContent = "Building interior…";
   try {
-    if (status) status.textContent = "Building and validating a fresh interior…";
-    const config = bookConfigFromForm(event.currentTarget);
+    await afterNextPaint();
+    if (!form.isConnected || !form.reportValidity()) return;
+    const config = bookConfigFromForm(form);
     if (!config.themes.length) throw new Error("Select at least one topic.");
     if (!config.types.length) throw new Error("Select at least one puzzle style.");
     bookPlan = createBookPlan(config, bookRegistry);
@@ -1558,7 +1599,10 @@ function handleBookBuild(event) {
     render();
     $(".book-preview-frame")?.scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (error) {
-    if (status) status.textContent = error.message;
+    if (status.isConnected) status.textContent = error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = label;
   }
 }
 
@@ -1566,18 +1610,33 @@ function registerCurrentBook(status = "saved") {
   if (!bookPlan || bookDraft) return null;
   const existing = bookRegistry.find((entry) => entry.bookKey === bookPlan.bookKey) || null;
   const entry = registryEntryForPlan(bookPlan, status, existing);
-  bookRegistry = upsertRegistryEntry(bookRegistry, entry);
-  saveJson(STORAGE.books, bookRegistry);
+  const entries = upsertRegistryEntry(bookRegistry, entry);
+  saveJson(STORAGE.books, entries);
+  bookRegistry = entries;
   activeBookKey = entry.bookKey;
+  const library = $(".book-library");
+  const scrollTop = $(".book-library-list", library).scrollTop;
+  library.outerHTML = renderBookLibrary();
+  $(".book-library-list").scrollTop = scrollTop;
   return entry;
 }
 
 function saveCurrentBook() {
-  const entry = registerCurrentBook("saved");
-  if (!entry) return;
-  render();
   const status = $(".book-status");
-  if (status) status.textContent = `${entry.title} is saved in your book library with ${entry.signatures.length} protected puzzles.`;
+  try {
+    const entry = registerCurrentBook("saved");
+    if (entry) status.textContent = `${entry.title} is saved in your book library with ${entry.signatures.length} protected puzzles.`;
+  } catch (error) {
+    status.textContent = error.message;
+  }
+}
+
+function handleBookLibraryClick(event) {
+  const button = event.target.closest(".book-library button");
+  if (!button) return;
+  if (button.dataset.action === "new-library-book") createNewLibraryBook();
+  if (button.dataset.openBook) openLibraryBook(button);
+  if (button.dataset.duplicateBook) duplicateLibraryBook(button.dataset.duplicateBook);
 }
 
 function createNewLibraryBook() {
@@ -1603,10 +1662,14 @@ function openNewBookDraft(source, identity = {}) {
   }
 }
 
-function openLibraryBook(bookKey) {
-  const entry = bookRegistry.find((book) => book.bookKey === bookKey);
+async function openLibraryBook(button) {
+  const entry = bookRegistry.find((book) => book.bookKey === button.dataset.openBook);
   if (!entry) return;
+  button.disabled = true;
+  button.textContent = "Opening…";
   try {
+    await afterNextPaint();
+    if (!button.isConnected) return;
     bookPlan = createBookPlan(configForLibraryEntry(entry), bookRegistry);
     bookDraft = null;
     activeBookKey = entry.bookKey;
@@ -1616,6 +1679,9 @@ function openLibraryBook(bookKey) {
   } catch (error) {
     const status = $(".book-status");
     if (status) status.textContent = error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = "Open";
   }
 }
 
@@ -1634,9 +1700,9 @@ async function exportBookPdf(event) {
   button.setAttribute("aria-busy", "true");
   button.textContent = "Preparing PDF…";
   try {
-    await loadBookFonts(brand);
+    await Promise.all([afterNextPaint(), bookPreview.ready, loadBookFonts(brand)]);
   } catch {
-    if (button.isConnected) $(".book-status").textContent = "Could not prepare the print fonts. Reload Book Studio and try exporting again.";
+    if (button.isConnected) $(".book-status").textContent = "Could not prepare the interior for printing. Reload Book Studio and try exporting again.";
     return;
   } finally {
     button.removeAttribute("aria-busy");
@@ -1649,7 +1715,12 @@ async function exportBookPdf(event) {
     return;
   }
   if (button.disabled) return;
-  if (!registerCurrentBook("exported")) return;
+  try {
+    if (!registerCurrentBook("exported")) return;
+  } catch (error) {
+    $(".book-status").textContent = error.message;
+    return;
+  }
   const originalTitle = document.title;
   document.title = `${slugify(bookPlan.config.title)}-volume-${bookPlan.config.volume}-interior`;
   const restoreTitle = () => {
@@ -1700,6 +1771,10 @@ async function importBookManifest(event) {
 }
 
 document.addEventListener("pointerup", handlePointerUp);
+window.addEventListener("beforeprint", () => {
+  // The browser's print shortcut can arrive while the preview is still filling.
+  if (bookPreview?.pages) appendBookPreviewPages(bookPreview, Infinity);
+});
 window.addEventListener("hashchange", () => {
   state = null;
   render();
