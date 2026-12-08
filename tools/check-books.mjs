@@ -34,7 +34,7 @@ assert(first.pages.frontMatterPages === 3 + Object.keys(BOOK_TYPES).length, "The
 assert(first.config.difficulty === "standard", "Books without a difficulty setting should keep their original generation settings.");
 
 const levels = Object.keys(PUZZLE_DIFFICULTIES);
-const ascending = createBookPlan({ difficulty: "ascending", puzzleCount: 61 });
+const ascending = createBookPlan({ difficulty: "ascending", puzzleCount: themeKeys().length + 1 });
 const ascendingLevels = ascending.puzzles.map(({ difficulty }) => difficulty);
 assert([...new Set(ascendingLevels)].join() === levels.join(), "Ascending must include all levels from Easy to Expert.");
 assert(ascendingLevels.every((level, index) => index === 0 || levels.indexOf(ascendingLevels[index - 1]) <= levels.indexOf(level)), "Ascending levels must never decrease.");
@@ -63,6 +63,7 @@ const recovered = registryEntryFromManifest(difficultyManifest);
 assert(recovered.config.difficulty === "ascending", "Manifest import must keep the selected difficulty.");
 assert(createBookPlan(recovered.config).puzzles.every(({ signature }, i) => signature === ascending.puzzles[i].signature), "Reopening a difficulty book should reproduce its puzzles.");
 
+assert(Object.keys(KIDS_TOPICS).length >= 32, "The Kids catalogue must include the expanded topic selection.");
 for (const [ageBand, profile] of Object.entries(KIDS_AGE_BANDS)) {
   const configs = {
     audience: "kids", ageBand, puzzleCount: Object.keys(KIDS_TOPICS).length,
@@ -70,6 +71,7 @@ for (const [ageBand, profile] of Object.entries(KIDS_AGE_BANDS)) {
   };
   for (const style of profile.types) {
     const plan = createBookPlan({ ...configs, types: [style, "timed"] });
+    assert(plan.config.brand === "kids", "The Kids brand should be the default for a new Kids edition.");
     assert(plan.bookKey !== bookKeyFor({ ...plan.config, audience: "general" }), "A kids edition must not replace the corresponding general book.");
     assert(plan.config.types.join() === style, "Kids editions must filter out styles outside the age band.");
     assert(new Set(plan.puzzles.map(({ themeKey }) => themeKey)).size === Object.keys(KIDS_TOPICS).length, "Kids editions must cycle through their topic catalogue.");

@@ -1,7 +1,7 @@
-import { KIDS_AGE_BANDS, KIDS_PROGRESS_LEVELS, PUZZLE_DIFFICULTIES, THEMES, generatePuzzle, hashString, kidsPuzzleProfile, themeKeys, validatePuzzle } from "./search-engine.js?v=book-studio-11";
-import { KIDS_TOPICS } from "./kids-topics.js?v=book-studio-10";
+import { KIDS_AGE_BANDS, KIDS_PROGRESS_LEVELS, PUZZLE_DIFFICULTIES, THEMES, generatePuzzle, hashString, kidsPuzzleProfile, themeKeys, validatePuzzle } from "./search-engine.js?v=book-studio-12";
+import { KIDS_TOPICS } from "./kids-topics.js?v=book-studio-12";
 
-export const BOOK_ENGINE_VERSION = "1.6.0";
+export const BOOK_ENGINE_VERSION = "1.7.0";
 
 const difficultyLevels = Object.keys(PUZZLE_DIFFICULTIES);
 
@@ -167,6 +167,13 @@ export const BRAND_STYLES = {
     highlight: "#dda94e",
     soft: "#eeebf5",
   },
+  kids: {
+    label: "Zaney Word Kids",
+    ink: "#203052",
+    accent: "#69428f",
+    highlight: "#f3b95b",
+    soft: "#f2e9f7",
+  },
 };
 
 export const DEFAULT_BOOK_CONFIG = {
@@ -224,7 +231,7 @@ export function normalizeBookConfig(input = {}) {
     difficulty: Object.hasOwn(difficultyOptions, config.difficulty) ? config.difficulty : DEFAULT_BOOK_CONFIG.difficulty,
     types: types.length ? types : [...availableTypes],
     themes: themes.length ? themes : Object.keys(catalogue),
-    brand: BRAND_STYLES[config.brand] ? config.brand : DEFAULT_BOOK_CONFIG.brand,
+    brand: Object.hasOwn(BRAND_STYLES, input.brand) ? input.brand : kidsProfile ? "kids" : DEFAULT_BOOK_CONFIG.brand,
     ink: config.ink === "color" ? "color" : "bw",
     bleed: config.bleed === "full" ? "full" : "none",
     trim: TRIM_SIZES[config.trim] ? config.trim : DEFAULT_BOOK_CONFIG.trim,

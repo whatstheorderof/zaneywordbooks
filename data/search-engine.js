@@ -1,5 +1,5 @@
-import { EXTRA_TOPICS } from "./extra-topics.js?v=book-studio-8";
-import { KIDS_TOPICS } from "./kids-topics.js?v=book-studio-10";
+import { EXTRA_TOPICS } from "./extra-topics.js?v=book-studio-12";
+import { KIDS_TOPICS } from "./kids-topics.js?v=book-studio-12";
 
 export const PUZZLES_PER_THEME = 700;
 

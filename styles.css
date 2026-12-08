@@ -1327,6 +1327,16 @@ pre {
   background: #f4ead6;
 }
 
+.book-draft-notice {
+  margin: -5px 0 14px;
+  padding: 9px 11px;
+  border-left: 3px solid var(--teal);
+  background: #e8f4ee;
+  color: var(--ink);
+  font-size: 0.83rem;
+  line-height: 1.4;
+}
+
 .book-library > header {
   display: flex;
   align-items: center;
@@ -1771,9 +1781,41 @@ pre {
 }
 
 .book-pages {
+  --book-ink: var(--brand-ink);
+  --book-accent: var(--brand-accent);
+  --book-highlight: var(--brand-highlight);
+  --book-brand-wash: var(--brand-soft);
   display: grid;
   justify-content: center;
   gap: 26px;
+}
+
+.book-pages[data-ink="bw"] {
+  --book-ink: #171717;
+  --book-accent: #3c3c3c;
+  --book-highlight: #858585;
+  --book-brand-wash: #efefef;
+}
+
+.book-draft-preview {
+  width: min(100%, 485px);
+  margin: 16px auto;
+  padding: 45px 30px;
+  border: 1px solid #9d927f;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--book-ink);
+  text-align: center;
+  font: 16px/1.5 Georgia, serif;
+}
+
+.book-draft-preview h2 {
+  margin: 16px 0 6px;
+  font-size: 1.6em;
+}
+
+#book-preview-brand {
+  border-color: var(--preview-accent, #d8c9ad);
 }
 
 /* Typesetting shared by the live proof and the printed interior. */
@@ -1805,6 +1847,12 @@ pre {
 .book-page.verso {
   --page-left: var(--book-outside);
   --page-right: var(--book-inside);
+}
+
+@media screen {
+  .book-page {
+    content-visibility: auto;
+  }
 }
 
 .book-page :is(h1, h2, h3, p) {
@@ -1878,6 +1926,87 @@ pre {
 .book-title-block .book-kicker {
   border-bottom: 0.5pt solid var(--book-rule);
   padding: 0 0.12in 0.15in;
+}
+
+.book-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.06in;
+  height: 0.17in;
+  color: var(--book-accent);
+}
+
+.book-brand-mark i {
+  display: block;
+  width: 0.07in;
+  height: 0.07in;
+  border: 0.8pt solid currentColor;
+}
+
+[data-brand="original"] .book-brand-mark {
+  display: none;
+}
+
+[data-brand="coast"] .book-brand-mark i {
+  width: 0.11in;
+  height: 0.035in;
+  border-width: 0 0 1pt;
+  border-radius: 50%;
+}
+
+[data-brand="garden"] .book-brand-mark i {
+  border-radius: 0 75%;
+  transform: rotate(45deg);
+}
+
+[data-brand="midnight"] .book-brand-mark i {
+  transform: rotate(45deg);
+  background: currentColor;
+}
+
+[data-brand="kids"] .book-brand-mark i {
+  width: 0.11in;
+  height: 0.11in;
+  border-radius: 20%;
+  background: var(--book-brand-wash);
+}
+
+[data-brand="kids"] .book-brand-mark i:first-child {
+  border-radius: 50%;
+  background: var(--book-highlight);
+}
+
+[data-brand="kids"] .book-brand-mark i:last-child {
+  transform: rotate(45deg) scale(0.8);
+}
+
+[data-brand="coast"] .book-running-head {
+  border-top-style: dotted;
+}
+
+[data-brand="garden"] .print-word-panel {
+  border-top-style: dashed;
+}
+
+[data-brand="midnight"] .print-word-panel {
+  border-top: 2pt double var(--book-accent);
+}
+
+[data-brand="kids"] .book-page :is(.book-title-block h1, .print-puzzle-head h2) {
+  font-family: var(--book-sans);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+
+[data-brand="kids"] .book-page .print-word-panel h3 {
+  letter-spacing: 0.06em;
+  text-transform: none;
+  font-size: 10pt;
+}
+
+[data-brand="kids"] .print-word-panel {
+  border-top-color: var(--book-accent);
 }
 
 .book-page .book-title-block h1 {

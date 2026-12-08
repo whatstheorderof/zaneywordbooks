@@ -6,7 +6,7 @@ Zaney Word Book Studio is a static, Vercel-ready interface for building no-repea
 
 - Book Studio as the primary interface at the root URL
 - Daily Classic, Relaxed Search, Timed Challenge, and Zaney Twist book formats
-- 33,600 generated puzzle slots across 48 topics
+- 44,800 generated puzzle slots across 64 topics
 - Longer answer words up to 14 letters, with shorter word limits for easier print puzzles
 - Validation tooling that checks every advertised puzzle is finishable
 - Hidden bonus word in every puzzle
@@ -45,12 +45,13 @@ Open `#generator`, enter at least six words, optionally add a bonus word, and cr
 Open the site root—or `#book-exporter`—to create a paperback interior using the Zaney Word puzzle and solution engine.
 
 - Set the title, series, volume, author, imprint, brand, trim size, bleed mode, and ink choice.
-- Save books into the library, reopen them for editing, or duplicate a volume to start the next all-new installment.
+- Start an editable draft with **New book**, then build its interior before saving or printing. Reopen a saved book or duplicate it to start another volume with the same settings.
 - Include any mix of Daily Classic, Relaxed Search, Timed Challenge, and Zaney Twist puzzles.
 - Give every selected puzzle variation its own front-matter how-to page, complete with rules, a highlighted example grid, and a solving tip.
-- Search and select from 48 topics, including birdwatching, trains, baking, board games, and world capitals.
+- Search and select from 64 general topics, including birdwatching, space missions, pottery, architecture, and world capitals.
 - Set a fixed difficulty from Easy to Expert, interleave levels with Mixed, or use Ascending to progress from Easy to Expert. Original settings retain each puzzle style's established grid and word count.
-- Select Kids under Audience for age bands 4–6, 7–8, and 9–10. Each band has age-specific grids, vocabulary, and directions. Kids editions use larger puzzle type and a separate catalogue of 20 topics. Ages 9–10 also support Zaney Twist.
+- Select Kids under Audience for age bands 4–6, 7–8, and 9–10. Each band has age-specific grids, vocabulary, and directions. Kids editions use larger puzzle type and a separate catalogue of 32 topics. Ages 9–10 also support Zaney Twist.
+- Brand styles update the proof as soon as you select them. The Zaney Word Kids style has its own lettering and motifs. Black-and-white interiors reproduce each style in grayscale.
 - Kids editions offer a consistent level or Ascending difficulty. The ascending option has Easy, Medium, and Hard sections that build to the age band's full challenge.
 - Generate 20 to 120 puzzles per volume.
 - Choose from all 16 standard KDP paperback trim presets, from 5 x 8 in through A4, including portrait, square, and landscape formats.

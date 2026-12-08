@@ -19,6 +19,18 @@ const topics = {
   "kids-stories": ["Storybook Magic", "elf wand spell king queen crown magic cape wish star giant fairy dragon castle wizard mermaid unicorn", "knight"],
   "kids-music": ["Making Music", "song drum bell band harp clap hum beat sing tune piano flute guitar trumpet violin cymbal", "banjo"],
   "kids-camping": ["Camping Trip", "tent camp lake map path hike stick boot pine fire bag trail torch cabin forest backpack lantern", "woods"],
+  "kids-art": ["Art Class", "pen ink glue clay draw paint brush chalk paper tape cut fold stamp crayon sketch colour glitter picture", "paste"],
+  "kids-bugs": ["Bugs & Beetles", "ant bee fly bug wing web nest moth wasp frog grub leaf worm beetle spider cricket ladybird dragonfly", "snail"],
+  "kids-snow": ["Snow Day", "snow ice sled cold coat hat boot scarf glove skate hill sock frost mittens snowball snowman blizzard", "flake"],
+  "kids-robots": ["Robot Workshop", "bot gear bolt nut tool arm wheel wire chip code beep light plug spring motor sensor battery circuit", "robot"],
+  "kids-baking": ["Baking Day", "bun pie jam oven pan tin spoon flour egg mix bowl cake bake whisk cookie muffin cupcake sprinkle", "dough"],
+  "kids-bedtime": ["Bedtime", "bed nap rest lamp moon star book sock hugs calm yawn sleep night dream pillow blanket bedtime pyjamas", "teddy"],
+  "kids-zoo": ["At the Zoo", "ape bear lion cub zoo cage tail paw seal zebra tiger hippo panda monkey penguin giraffe kangaroo elephant", "otter"],
+  "kids-sports": ["Sports Day", "run jog lap race team ball goal kick toss hit bat hop jump catch score medal relay finish winner", "coach"],
+  "kids-shop": ["At the Shops", "bag cart shop list sale coin pay till box gift card tag shelf price basket change trolley cashier", "stall"],
+  "kids-water": ["Pool Time", "dip swim pool dive kick float ring lane wet splash flip wave race towel goggles swimming lifeguard", "shower"],
+  "kids-clothes": ["Getting Dressed", "hat cap top coat vest sock boot belt tie zip shoe skirt shirt dress shorts jumper buttons trainers", "scarf"],
+  "kids-pond": ["Pond Life", "frog duck pond reed fish mud bug log leaf rock egg snail perch toad tadpole lily water beetle", "newt"],
 };
 
 export const KIDS_TOPICS = Object.fromEntries(Object.entries(topics).map(([key, [label, words, bonus]]) => [
