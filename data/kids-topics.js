@@ -1,3 +1,5 @@
+import { KIDS_TOPIC_COLLECTION } from "./kids-topic-collection.js?v=book-studio-15";
+
 const topics = {
   "kids-pets": ["Pets", "cat dog fish bird cage bowl feed pet tail paw fur bone collar rabbit kitten puppy hamster turtle blanket", "leash"],
   "kids-farm": ["Farm Animals", "cow pig hen duck goat barn hay wool milk pony calf lamb chick sheep horse tractor rabbit rooster", "goose"],
@@ -33,7 +35,10 @@ const topics = {
   "kids-pond": ["Pond Life", "frog duck pond reed fish mud bug log leaf rock egg snail perch toad tadpole lily water beetle", "newt"],
 };
 
-export const KIDS_TOPICS = Object.fromEntries(Object.entries(topics).map(([key, [label, words, bonus]]) => [
-  key,
-  { label, words: words.split(" "), bonus: [bonus] },
-]));
+export const KIDS_TOPICS = {
+  ...Object.fromEntries(Object.entries(topics).map(([key, [label, words, bonus]]) => [
+    key,
+    { label, words: words.split(" "), bonus: [bonus] },
+  ])),
+  ...KIDS_TOPIC_COLLECTION,
+};

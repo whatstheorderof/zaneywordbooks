@@ -1,5 +1,6 @@
 import {
   BOOK_TYPES,
+  MAX_BOOK_PUZZLES,
   TRIM_SIZES,
   bookKeyFor,
   canonicalPuzzleSignature,
@@ -11,8 +12,9 @@ import {
   upsertRegistryEntry,
   validateBookPlan,
 } from "../data/book-engine.js";
-import { KIDS_AGE_BANDS, KIDS_PROGRESS_LEVELS, PUZZLE_DIFFICULTIES, kidsPuzzleProfile, themeKeys } from "../data/search-engine.js";
+import { KIDS_AGE_BANDS, KIDS_PROGRESS_LEVELS, PUZZLE_DIFFICULTIES, THEMES, generatePuzzle, kidsPuzzleProfile, themeKeys, validatePuzzle } from "../data/search-engine.js";
 import { KIDS_TOPICS } from "../data/kids-topics.js";
+import { KIDS_TOPIC_COLLECTION } from "../data/kids-topic-collection.js";
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -38,7 +40,7 @@ const subtitleConfig = {
   audience: "kids", ageBand: "9-10", difficulty: "ascending", puzzleCount: 40, types: ["daily"],
 };
 const automatic = normalizeBookConfig(subtitleConfig);
-assert(automatic.subtitle === "40 Word Searches · Ages 9–10 · 32 Topics · Easy to Hard", "The Kids subtitle should describe the selected age and progression.");
+assert(automatic.subtitle === "40 Word Searches · Ages 9–10 · 40 Topics · Easy to Hard", "The Kids subtitle should describe the selected age and progression.");
 const updatedSubtitle = normalizeBookConfig({ ...automatic, puzzleCount: 20 });
 assert(updatedSubtitle.subtitle === "20 Word Searches · Ages 9–10 · 20 Topics · Easy to Hard", "Automatic subtitles should reflect the actual topic coverage after a count change.");
 const focused = normalizeBookConfig({ puzzleCount: 30, themes: ["ocean", "literature"], types: ["twist"], difficulty: "ascending" });
@@ -51,11 +53,16 @@ assert(reopened.config.subtitleMode === "custom" && reopened.config.subtitle ===
 assert(normalizeBookConfig({ ...automatic, subtitle: "Old generated text" }).subtitle === automatic.subtitle, "Automatic mode should use the current settings.");
 
 const levels = Object.keys(PUZZLE_DIFFICULTIES);
-const ascending = createBookPlan({ difficulty: "ascending", puzzleCount: themeKeys().length + 1 });
+const ascending = createBookPlan({ difficulty: "ascending", puzzleCount: MAX_BOOK_PUZZLES });
 const ascendingLevels = ascending.puzzles.map(({ difficulty }) => difficulty);
 assert([...new Set(ascendingLevels)].join() === levels.join(), "Ascending must include all levels from Easy to Expert.");
 assert(ascendingLevels.every((level, index) => index === 0 || levels.indexOf(ascendingLevels[index - 1]) <= levels.indexOf(level)), "Ascending levels must never decrease.");
-assert(new Set(ascending.puzzles.map(({ themeKey }) => themeKey)).size === themeKeys().length, "The topic cycle should include all topics when there are enough puzzles.");
+assert(ascending.config.themes.length === themeKeys().length, "All selected topics should stay available for future edits.");
+assert(new Set(ascending.puzzles.map(({ themeKey }) => themeKey)).size === MAX_BOOK_PUZZLES, "An all-topic book should use one unique topic per puzzle.");
+const smallerSelection = themeKeys().slice(-12);
+const focusedBook = createBookPlan({ themes: smallerSelection, puzzleCount: 30 });
+assert(new Set(focusedBook.puzzles.slice(0, smallerSelection.length).map(({ themeKey }) => themeKey)).size === smallerSelection.length, "A smaller selection should use every topic before repeating.");
+assert(focusedBook.puzzles.every(({ themeKey }) => smallerSelection.includes(themeKey)), "A focused book should stay within its selected topics.");
 const mixed = createBookPlan({ difficulty: "mixed", puzzleCount: 20 });
 for (let i = 0; i < mixed.puzzles.length; i += levels.length) {
   assert(new Set(mixed.puzzles.slice(i, i + levels.length).map(({ difficulty }) => difficulty)).size === levels.length, "Mixed should distribute all levels throughout the book.");
@@ -63,8 +70,9 @@ for (let i = 0; i < mixed.puzzles.length; i += levels.length) {
 assert(new Set(mixed.puzzles.filter(({ typeKey }) => typeKey === "daily").map(({ difficulty }) => difficulty)).size === levels.length, "Mixed difficulty should vary within a puzzle style.");
 
 for (const [difficulty, profile] of Object.entries(PUZZLE_DIFFICULTIES)) {
-  const plan = createBookPlan({ difficulty, puzzleCount: themeKeys().length, types: ["twist"] });
-  for (const puzzle of plan.puzzles) {
+  for (const theme of themeKeys()) {
+    const puzzle = generatePuzzle({ theme, mode: "twist", seed: `book-check-${difficulty}-${theme}`, difficulty });
+    assert(validatePuzzle(puzzle), `${theme} is not finishable at ${difficulty} difficulty.`);
     const entries = [...puzzle.words, puzzle.bonus];
     assert(puzzle.size === profile.size && puzzle.words.length === profile.wordCount, `${difficulty} used the wrong grid or count.`);
     assert(puzzle.bonus && entries.every(({ word }) => word.length <= profile.maxLength), `${puzzle.themeKey} lacks a suitable bonus or exceeds the difficulty word length.`);
@@ -80,10 +88,14 @@ const recovered = registryEntryFromManifest(difficultyManifest);
 assert(recovered.config.difficulty === "ascending", "Manifest import must keep the selected difficulty.");
 assert(createBookPlan(recovered.config).puzzles.every(({ signature }, i) => signature === ascending.puzzles[i].signature), "Reopening a difficulty book should reproduce its puzzles.");
 
-assert(Object.keys(KIDS_TOPICS).length >= 32, "The Kids catalogue must include the expanded topic selection.");
+assert(Object.keys(KIDS_TOPICS).length >= 160, "The Kids catalogue must include at least 160 topics.");
+for (const catalogue of [THEMES, KIDS_TOPICS]) {
+  const labels = Object.values(catalogue).map(({ label }) => label.toLowerCase());
+  assert(new Set(labels).size === labels.length, "Every topic in a catalogue should have a distinct label.");
+}
 for (const [ageBand, profile] of Object.entries(KIDS_AGE_BANDS)) {
   const configs = {
-    audience: "kids", ageBand, puzzleCount: Object.keys(KIDS_TOPICS).length,
+    audience: "kids", ageBand, puzzleCount: MAX_BOOK_PUZZLES,
     themes: ["literature", ...Object.keys(KIDS_TOPICS)], difficulty: "expert",
   };
   for (const style of profile.types) {
@@ -91,7 +103,8 @@ for (const [ageBand, profile] of Object.entries(KIDS_AGE_BANDS)) {
     assert(plan.config.brand === "kids", "The Kids brand should be the default for a new Kids edition.");
     assert(plan.bookKey !== bookKeyFor({ ...plan.config, audience: "general" }), "A kids edition must not replace the corresponding general book.");
     assert(plan.config.types.join() === style, "Kids editions must filter out styles outside the age band.");
-    assert(new Set(plan.puzzles.map(({ themeKey }) => themeKey)).size === Object.keys(KIDS_TOPICS).length, "Kids editions must cycle through their topic catalogue.");
+    assert(plan.config.themes.length === Object.keys(KIDS_TOPICS).length, "Kids editions must retain the full selected catalogue.");
+    assert(new Set(plan.puzzles.map(({ themeKey }) => themeKey)).size === MAX_BOOK_PUZZLES, "Kids books should use one topic per puzzle when all topics are selected.");
     for (const puzzle of plan.puzzles) {
       assert(Object.hasOwn(KIDS_TOPICS, puzzle.themeKey), "Kids editions must use dedicated topics.");
       assert(puzzle.size === profile.size && puzzle.words.length === profile.wordCount, "Incorrect kids grid or word count.");
@@ -127,6 +140,20 @@ for (const [ageBand, profile] of Object.entries(KIDS_AGE_BANDS)) {
     const restoredGraded = registryEntryFromManifest(manifestForPlan(graded));
     assert(restoredGraded.config.difficulty === "ascending", "Kids progression must survive manifest import.");
     assert(createBookPlan(restoredGraded.config).puzzles.every(({ signature }, i) => signature === graded.puzzles[i].signature), "Reopening kids ascending must reproduce the puzzles.");
+  }
+
+  for (const theme of Object.keys(KIDS_TOPIC_COLLECTION)) {
+    for (const level of KIDS_PROGRESS_LEVELS) {
+      const stage = kidsPuzzleProfile(ageBand, level);
+      const mode = profile.types.at(-1);
+      const puzzle = generatePuzzle({ theme, mode, ageBand, difficulty: level, seed: `kids-book-check-${ageBand}-${level}` });
+      const entries = [...puzzle.words, ...(puzzle.bonus ? [puzzle.bonus] : [])];
+      assert(validatePuzzle(puzzle) && puzzle.words.length === stage.wordCount, `${theme} needs a full, finishable Kids grid for ages ${ageBand} at ${level} difficulty.`);
+      assert(entries.every(({ word }) => word.length >= stage.minLength && word.length <= stage.maxLength), `${theme} exceeds the age band's word lengths.`);
+      assert(puzzle.words.filter(({ word }) => word.length >= (stage.longMin ?? 10)).length >= stage.longWords, `${theme} lacks longer words for the selected stage.`);
+      assert(Boolean(puzzle.bonus) === stage.bonus, `${theme} has the wrong bonus setting.`);
+      assert(puzzle.words.some(({ twist }) => twist) === (mode === "twist"), `${theme} has the wrong Twist behaviour.`);
+    }
   }
 }
 

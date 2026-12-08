@@ -6,7 +6,7 @@ Zaney Word Book Studio is a static, Vercel-ready interface for building no-repea
 
 - Book Studio as the primary interface at the root URL
 - Daily Classic, Relaxed Search, Timed Challenge, and Zaney Twist book formats
-- 44,800 generated puzzle slots across 64 topics
+- 245,700 generated puzzle slots across 351 general topics
 - Longer answer words up to 14 letters, with shorter word limits for easier print puzzles
 - Validation tooling that checks every advertised puzzle is finishable
 - Hidden bonus word in every puzzle
@@ -49,13 +49,13 @@ Open the site root—or `#book-exporter`—to create a paperback interior using 
 - Start an editable draft with **New book**, then build its interior before saving or printing. Reopen a saved book or duplicate it to start another volume with the same settings.
 - Include any mix of Daily Classic, Relaxed Search, Timed Challenge, and Zaney Twist puzzles.
 - Give every selected puzzle variation its own front-matter how-to page, complete with rules, a highlighted example grid, and a solving tip.
-- Search and select from 64 general topics, including birdwatching, space missions, pottery, architecture, and world capitals.
+- Search and select from 351 general topics, from songbirds and plate tectonics to printmaking, scenic railways, and world cuisines.
 - Set a fixed difficulty from Easy to Expert, interleave levels with Mixed, or use Ascending to progress from Easy to Expert. Original settings retain each puzzle style's established grid and word count.
-- Select Kids under Audience for age bands 4–6, 7–8, and 9–10. Each band has age-specific grids, vocabulary, and directions. Kids editions use larger puzzle type and a separate catalogue of 32 topics. Ages 9–10 also support Zaney Twist.
+- Select Kids under Audience for age bands 4–6, 7–8, and 9–10. Each band has age-specific grids, vocabulary, and directions. Kids editions use larger puzzle type and a separate catalogue of 206 topics. Ages 9–10 also support Zaney Twist.
 - Brand styles update the proof as soon as you select them. Each uses its own typography for headings and reading text, while puzzle grids use a shared high-legibility font. Black-and-white interiors retain the typography and motifs in grayscale. Fonts are bundled with the site and loaded before the PDF print dialog opens.
 - Kids editions offer a consistent level or Ascending difficulty. The ascending option has Easy, Medium, and Hard sections that build to the age band's full challenge.
 - Generate 20 to 120 puzzles per volume.
-- When the selection has more topics than puzzles, use the suggested puzzle count to include every topic. Rebuild after changes to book content or print format to keep the proof, library, and exported PDF in sync.
+- **Select all** keeps the whole catalogue available. Each puzzle uses a different topic until the selected topics run out, up to 120 puzzles per book. The selection for a built volume is reproducible. Rebuild after changes to book content or print format to keep the proof, library, and exported PDF in sync.
 - Choose from all 16 standard KDP paperback trim presets, from 5 x 8 in through A4, including portrait, square, and landscape formats.
 - Export either no-bleed pages at the finished trim size or full-size bleed pages with a deliberately blank 0.125 in outside extension and blank 0.125 in top and bottom extensions; all printable content remains inside the finished trim safety zone.
 - Preview title, copyright, instructions, puzzle, solution, and notes pages at their physical trim dimensions.

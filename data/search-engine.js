@@ -1,5 +1,6 @@
 import { EXTRA_TOPICS } from "./extra-topics.js?v=book-studio-12";
-import { KIDS_TOPICS } from "./kids-topics.js?v=book-studio-12";
+import { GENERAL_TOPIC_COLLECTION } from "./general-topic-collection.js?v=book-studio-15";
+import { KIDS_TOPICS } from "./kids-topics.js?v=book-studio-15";
 
 export const PUZZLES_PER_THEME = 700;
 
@@ -421,6 +422,7 @@ export const THEMES = {
     bonus: ["lookingglass", "mastermind", "breakthrough", "secretpassage", "sleuthing", "conclusion"],
   },
   ...EXTRA_TOPICS,
+  ...GENERAL_TOPIC_COLLECTION,
 };
 
 const LETTERS = "etaoinshrdlucmfwypvbgkqjxz";

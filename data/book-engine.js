@@ -1,7 +1,8 @@
-import { KIDS_AGE_BANDS, KIDS_PROGRESS_LEVELS, PUZZLE_DIFFICULTIES, THEMES, generatePuzzle, hashString, kidsPuzzleProfile, themeKeys, validatePuzzle } from "./search-engine.js?v=book-studio-12";
-import { KIDS_TOPICS } from "./kids-topics.js?v=book-studio-12";
+import { KIDS_AGE_BANDS, KIDS_PROGRESS_LEVELS, PUZZLE_DIFFICULTIES, THEMES, generatePuzzle, hashString, kidsPuzzleProfile, themeKeys, validatePuzzle } from "./search-engine.js?v=book-studio-15";
+import { KIDS_TOPICS } from "./kids-topics.js?v=book-studio-15";
 
-export const BOOK_ENGINE_VERSION = "1.8.0";
+export const BOOK_ENGINE_VERSION = "1.9.0";
+export const MAX_BOOK_PUZZLES = 120;
 export const BOOK_SUBTITLE_LIMIT = 140;
 
 const difficultyLevels = Object.keys(PUZZLE_DIFFICULTIES);
@@ -253,7 +254,7 @@ export function normalizeBookConfig(input = {}) {
   const catalogue = kidsProfile ? KIDS_TOPICS : THEMES;
   const types = [...new Set((config.types || []).filter((key) => availableTypes.includes(key)))];
   const themes = [...new Set((config.themes || []).filter((key) => Object.hasOwn(catalogue, key)))];
-  const puzzleCount = Math.max(20, Math.min(120, Math.round(Number(config.puzzleCount) || 60)));
+  const puzzleCount = Math.max(20, Math.min(MAX_BOOK_PUZZLES, Math.round(Number(config.puzzleCount) || 60)));
   const volume = Math.max(1, Math.min(999, Math.round(Number(config.volume) || 1)));
 
   const normalized = {
@@ -363,6 +364,15 @@ function selectionAt(items, bookKey, category, index) {
   return items[(offset + index) % items.length];
 }
 
+function topicOrderFor(config, bookKey) {
+  if (config.themes.length <= MAX_BOOK_PUZZLES) return config.themes;
+  // Spread oversized selections across the catalogue while preserving existing book rotations.
+  return config.themes
+    .map((key) => ({ key, score: hashString(`${key}:${bookKey}:topics`) }))
+    .sort((a, b) => a.score - b.score)
+    .map(({ key }) => key);
+}
+
 function difficultyAt(config, bookKey, index) {
   if (config.difficulty === "ascending") {
     const levels = config.audience === "kids" ? KIDS_PROGRESS_LEVELS : difficultyLevels;
@@ -392,6 +402,7 @@ function instructionsFor(type, difficulty) {
 export function createBookPlan(input = {}, registry = []) {
   const config = normalizeBookConfig(input);
   const bookKey = bookKeyFor(config);
+  const topics = topicOrderFor(config, bookKey);
   const kidsProfile = config.audience === "kids" ? KIDS_AGE_BANDS[config.ageBand] : null;
   const excluded = excludedSignatures(registry, bookKey);
   const current = new Set();
@@ -399,7 +410,7 @@ export function createBookPlan(input = {}, registry = []) {
 
   for (let index = 0; index < config.puzzleCount; index += 1) {
     const typeKey = selectionAt(config.types, bookKey, "type", index);
-    const themeKey = selectionAt(config.themes, bookKey, "theme", index);
+    const themeKey = selectionAt(topics, bookKey, "theme", index);
     const type = BOOK_TYPES[typeKey];
     const difficulty = difficultyAt(config, bookKey, index);
     const ageSeed = kidsProfile ? `-ages-${config.ageBand}` : "";

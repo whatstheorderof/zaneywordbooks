@@ -14,7 +14,7 @@ for (const file of required) {
 }
 
 let checked = 0;
-if (themeKeys().length < 64) throw new Error(`Expected at least 64 built-in topics, found ${themeKeys().length}.`);
+if (themeKeys().length < 320) throw new Error(`Expected at least 320 built-in topics, found ${themeKeys().length}.`);
 for (const theme of themeKeys()) {
   if (THEMES[theme].words.length < 20) throw new Error(`${theme} needs a broader word bank.`);
   if (!THEMES[theme].words.some((word) => word.length >= 10 && word.length <= 14)) {

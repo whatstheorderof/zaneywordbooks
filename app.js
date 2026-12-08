@@ -10,7 +10,7 @@ import {
   themeKeys,
   todayId,
   validatePuzzle,
-} from "./data/search-engine.js?v=book-studio-12";
+} from "./data/search-engine.js?v=book-studio-15";
 import {
   BOOK_DIFFICULTY_OPTIONS,
   BOOK_SUBTITLE_LIMIT,
@@ -18,6 +18,7 @@ import {
   BRAND_STYLES,
   DEFAULT_BOOK_CONFIG,
   KIDS_DIFFICULTY_OPTIONS,
+  MAX_BOOK_PUZZLES,
   TRIM_SIZES,
   bookKeyFor,
   createBookPlan,
@@ -27,8 +28,8 @@ import {
   registryEntryFromManifest,
   slugify,
   upsertRegistryEntry,
-} from "./data/book-engine.js?v=book-studio-14";
-import { KIDS_TOPICS } from "./data/kids-topics.js?v=book-studio-12";
+} from "./data/book-engine.js?v=book-studio-15";
+import { KIDS_TOPICS } from "./data/kids-topics.js?v=book-studio-15";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -1061,7 +1062,7 @@ function renderBookStudio() {
                 <label><span>Amazon KDP trim size</span><select name="trim">${renderTrimOptions(config.trim)}</select></label>
                 <label><span>Page edges</span><select name="bleed"><option value="none" ${config.bleed === "none" ? "selected" : ""}>No bleed</option><option value="full" ${config.bleed === "full" ? "selected" : ""}>Full bleed</option></select></label>
                 <label><span>Interior ink</span><select name="ink"><option value="bw" ${config.ink === "bw" ? "selected" : ""}>Black & white</option><option value="color" ${config.ink === "color" ? "selected" : ""}>Premium color</option></select></label>
-                <label><span>Puzzles</span><input name="puzzleCount" type="number" min="20" max="120" value="${config.puzzleCount}" /></label>
+                <label><span>Puzzles</span><input name="puzzleCount" type="number" min="20" max="${MAX_BOOK_PUZZLES}" value="${config.puzzleCount}" /></label>
               </div>
               ${pages ? `<p class="trim-guidance"><strong>${trim.group} trim · ${config.bleed === "full" ? "Full PDF size with blank bleed buffer" : "No bleed"}</strong><span>Finished book ${trim.width} × ${trim.height} in · PDF ${pages.paper.width} × ${pages.paper.height} in · all printable content remains inside the trim safety zone</span></p>` : ""}
               <label><span>Brand style</span><select name="brand" aria-describedby="book-brand-help">${Object.entries(BRAND_STYLES).map(([key, brand]) => `<option value="${key}" ${config.brand === key ? "selected" : ""}>${brand.label}</option>`).join("")}</select></label>
@@ -1495,17 +1496,18 @@ function updateBookSetup(form) {
   if (subtitleHelp.textContent !== subtitleMessage) subtitleHelp.textContent = subtitleMessage;
 
   const topicsToFit = Math.min(topicCount, config.puzzleCount);
+  const maxTopicsForBook = Math.min(topicCount, MAX_BOOK_PUZZLES);
   const topicSummary = `${topicCount} selected`;
   const topicCountLabel = $("#book-topic-count", form);
   if (topicCountLabel.textContent !== topicSummary) topicCountLabel.textContent = topicSummary;
   const topicMessage = !topicCount ? "Choose at least one topic."
-    : topicsToFit < topicCount ? `${topicsToFit} of ${topicCount} topics will fit. Increase the puzzle count to include all of them.`
+    : topicsToFit < topicCount ? `This book will use ${topicsToFit} of ${topicCount} selected topics, one per puzzle.`
     : "All selected topics will appear in the book.";
   const topicHelp = $("#book-topic-help", form);
   if (topicHelp.textContent !== topicMessage) topicHelp.textContent = topicMessage;
   const fitTopics = $("[data-action=fit-topic-count]", form);
-  fitTopics.hidden = topicsToFit === topicCount;
-  fitTopics.textContent = `Use ${topicCount} puzzles`;
+  fitTopics.hidden = config.puzzleCount >= maxTopicsForBook;
+  fitTopics.textContent = `Use ${maxTopicsForBook} puzzles`;
 
   const draftPreview = $(".book-draft-preview");
   if (draftPreview) {
@@ -1534,7 +1536,8 @@ function bindBookSetup(form) {
     if (mode.value === "custom") form.elements.subtitle.focus();
   });
   $("[data-action=fit-topic-count]", form).addEventListener("click", () => {
-    form.elements.puzzleCount.value = $$("#book-topic-options input:checked", form).length;
+    const selected = $$("#book-topic-options input:checked", form).length;
+    form.elements.puzzleCount.value = Math.min(selected, MAX_BOOK_PUZZLES);
     updateBookSetup(form);
     form.elements.puzzleCount.focus();
   });
